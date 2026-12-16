@@ -27,6 +27,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl tar zstd make python3 python3-pip gawk unzip file
+          npm install -g esbuild
 
       - name: Build ESP8266 coinbox.bin (PlatformIO)
         run: |

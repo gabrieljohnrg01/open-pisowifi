@@ -30,6 +30,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl tar zstd make python3 gawk unzip file
+          npm install -g esbuild
 
       - name: Build Orange Pi SD-card image
         env:

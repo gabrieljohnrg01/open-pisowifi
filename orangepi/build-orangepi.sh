@@ -34,6 +34,16 @@ mkdir -p "$STAGE_FILES"
 cp -a "${REPO_ROOT}/common/rootfs/." "$STAGE_FILES/"
 cp -a "${SCRIPT_DIR}/rootfs/." "$STAGE_FILES/"
 
+# Production build hardening (minify JS/CSS/HTML + strip shell comments)
+if command -v node >/dev/null 2>&1; then
+  node "${REPO_ROOT}/common/harden-build.mjs" "$STAGE_FILES"
+fi
+
+# Verify all shell scripts parse cleanly after hardening
+for s in "${STAGE_FILES}"/etc/uci-defaults/* "${STAGE_FILES}"/usr/lib/openwifi/*.sh "${STAGE_FILES}"/www/cgi-bin/* "${STAGE_FILES}"/www/coinbox/cgi-bin/*; do
+  [ -f "$s" ] && /bin/sh -n "$s"
+done
+
 chmod +x \
   "${STAGE_FILES}"/etc/uci-defaults/* \
   "${STAGE_FILES}"/etc/init.d/* \
