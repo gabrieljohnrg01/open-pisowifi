@@ -82,8 +82,8 @@ pulse_listener() {
     }
     log "Listening for coin pulses on ${GPIO_CHIP} line ${PULSE_LINE} (relay line ${RELAY_LINE})"
 
-    # libgpiod v2 syntax: -c <chip> -e falling -b pull-up -p 25ms (hardware/kernel debounce!)
-    gpiomon -c "$GPIO_CHIP" -e falling -b pull-up -p 25ms -F "%S" "$PULSE_LINE" 2>/dev/null | while read -r _sec; do
+    # libgpiod v2 syntax: -p 5ms catches FAST (20ms), MED (50ms), and SLOW (100ms) coin acceptors
+    gpiomon -c "$GPIO_CHIP" -e falling -b pull-up -p 5ms -F "%S" "$PULSE_LINE" 2>/dev/null | while read -r _sec; do
         [ -n "$_sec" ] || continue
         _now="$(now_ts)"
         # Ignore coin-acceptor power-on glitch pulse for first COIN_BOOT_IGNORE_SEC after relay turns ON
