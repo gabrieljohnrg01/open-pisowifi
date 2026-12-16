@@ -81,6 +81,7 @@ pulse_listener() {
         return 0
     }
     log "Listening for coin pulses on ${GPIO_CHIP} line ${PULSE_LINE} (relay line ${RELAY_LINE})"
+    echo "1" > "${RUN_DIR}/coinbox.online"
 
     # libgpiod v2 syntax: -p 5ms catches FAST (20ms), MED (50ms), and SLOW (100ms) coin acceptors
     gpiomon -c "$GPIO_CHIP" -e falling -b pull-up -p 5ms -F "%S" "$PULSE_LINE" 2>/dev/null | while read -r _sec; do
@@ -106,10 +107,12 @@ pulse_listener() {
 
 main() {
     store_init
+    echo "0" > "${RUN_DIR}/coinbox.online"
     relay_watcher &
     RELAY_PID=$!
-    trap 'kill "$RELAY_PID" 2>/dev/null; exit 0' INT TERM
+    trap 'echo "0" > "${RUN_DIR}/coinbox.online"; kill "$RELAY_PID" 2>/dev/null; exit 0' INT TERM
     pulse_listener
+    echo "0" > "${RUN_DIR}/coinbox.online"
     kill "$RELAY_PID" 2>/dev/null || true
 }
 

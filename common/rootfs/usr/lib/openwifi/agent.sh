@@ -69,12 +69,38 @@ tick_sessions() {
 }
 
 WAN_STATUS_FILE="${RUN_DIR}/wan.online"
+COINBOX_STATUS_FILE="${RUN_DIR}/coinbox.online"
 
 check_wan() {
     if ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; then
         echo "1" > "$WAN_STATUS_FILE"
     else
         echo "0" > "$WAN_STATUS_FILE"
+    fi
+}
+
+check_coinbox() {
+    _plat="orangepi"
+    [ -f /etc/openwifi/platform ] && _plat="$(tr -cd 'a-z0-9-' < /etc/openwifi/platform)"
+    if [ "$_plat" = "orangepi" ]; then
+        if pidof gpiomon >/dev/null 2>&1; then
+            echo "1" > "$COINBOX_STATUS_FILE"
+        else
+            echo "0" > "$COINBOX_STATUS_FILE"
+        fi
+    else
+        # Router edition: require a NodeMCU heartbeat within the last 90 seconds
+        _now="$(now_ts)"
+        _ok="0"
+        for _hb in "${RUN_DIR}"/coinbox_*.hb; do
+            [ -f "$_hb" ] || continue
+            _ts="$(awk '{print $5}' "$_hb" 2>/dev/null)"
+            if [ -n "$_ts" ] && [ $((_now - _ts)) -le 90 ]; then
+                _ok="1"
+                break
+            fi
+        done
+        echo "$_ok" > "$COINBOX_STATUS_FILE"
     fi
 }
 
@@ -110,6 +136,7 @@ main() {
     fw_set_antitether "$(cfg_get '@.anti_tether' 'true')"
     shield_apply "$(cfg_get '@.adult_shield' 'false')"
     check_wan
+    check_coinbox
     fw_refresh_walled_garden
     restore_sessions
 
@@ -118,9 +145,10 @@ main() {
     while true; do
         tick_sessions
         _tick=$((_tick + 1))
-        # Every 15s (3 * 5s): check WAN internet availability
+        # Every 15s (3 * 5s): check WAN internet & coinbox availability
         if [ $((_tick % 3)) -eq 0 ]; then
             check_wan
+            check_coinbox
         fi
         # Every 60s (12 * 5s): check WireGuard watchdog
         if [ $((_tick % 12)) -eq 0 ]; then

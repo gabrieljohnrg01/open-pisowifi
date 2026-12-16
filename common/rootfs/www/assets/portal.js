@@ -142,12 +142,16 @@
                         sessionState === 'paused' ? 'Paused' : 'Disconnected';
 
     const wanOnline = d.wan_online !== false;
+    const cbOnline = d.coinbox_online !== false;
     const btnCoin = $('btnInsertCoin');
-    btnCoin.disabled = !wanOnline;
+    btnCoin.disabled = !wanOnline || !cbOnline;
     if (!wanOnline) {
       btnCoin.title = 'Internet is currently unavailable';
       setMsg('Internet is currently unavailable — coin slot is disabled.', true);
-    } else if ($('msgBox').textContent.includes('coin slot is disabled')) {
+    } else if (!cbOnline) {
+      btnCoin.title = 'Coin slot is currently inactive';
+      setMsg('Coin slot is currently inactive — please use a voucher or contact operator.', true);
+    } else if ($('msgBox').textContent.includes('coin slot is disabled') || $('msgBox').textContent.includes('Coin slot is currently inactive')) {
       setMsg('');
     }
 

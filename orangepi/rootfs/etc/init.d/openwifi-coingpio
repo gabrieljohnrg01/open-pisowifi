@@ -6,6 +6,7 @@ START=96
 STOP=04
 
 cleanup_gpio() {
+    echo "0" > /var/run/openwifi/coinbox.online 2>/dev/null || true
     killall gpiomon gpioset 2>/dev/null || true
     for p in $(ps | awk '/coin-gpio\.sh/ && !/awk/ {print $1}'); do
         kill "$p" 2>/dev/null || true

@@ -111,14 +111,21 @@ case "$ACTION" in
     if [ -f "${RUN_DIR}/wan.online" ] && [ "$(cat "${RUN_DIR}/wan.online" 2>/dev/null)" = "0" ]; then
         _wan="false"
     fi
+    _cb="true"
+    if [ -f "${RUN_DIR}/coinbox.online" ] && [ "$(cat "${RUN_DIR}/coinbox.online" 2>/dev/null)" = "0" ]; then
+        _cb="false"
+    fi
     [ -s "$META_CACHE" ] || meta_cache_rebuild
     _meta="$(cat "$META_CACHE" 2>/dev/null || echo '"title":"OpenPisoWiFi","rates":[]')"
-    json_reply "200 OK" "{${_meta},\"wan_online\":${_wan},\"mac\":\"${CLIENT_MAC}\",\"ip\":\"${CLIENT_IP}\",\"state\":\"${_state}\",\"remaining_sec\":${_rem},\"down_kbps\":${_down},\"up_kbps\":${_up},\"data_cap_bytes\":${_cap},\"bytes_used\":${_used},\"slot\":{\"owner\":\"${_slot_owner}\",\"seconds_left\":${_slot_left},\"pesos\":${_slot_pesos}}}"
+    json_reply "200 OK" "{${_meta},\"wan_online\":${_wan},\"coinbox_online\":${_cb},\"mac\":\"${CLIENT_MAC}\",\"ip\":\"${CLIENT_IP}\",\"state\":\"${_state}\",\"remaining_sec\":${_rem},\"down_kbps\":${_down},\"up_kbps\":${_up},\"data_cap_bytes\":${_cap},\"bytes_used\":${_used},\"slot\":{\"owner\":\"${_slot_owner}\",\"seconds_left\":${_slot_left},\"pesos\":${_slot_pesos}}}"
     ;;
 
   slot-open)
     if [ -f "${RUN_DIR}/wan.online" ] && [ "$(cat "${RUN_DIR}/wan.online" 2>/dev/null)" = "0" ]; then
         json_reply "503 Service Unavailable" '{"error":"Internet is currently unavailable. Coin slot is disabled."}'
+    fi
+    if [ -f "${RUN_DIR}/coinbox.online" ] && [ "$(cat "${RUN_DIR}/coinbox.online" 2>/dev/null)" = "0" ]; then
+        json_reply "503 Service Unavailable" '{"error":"Coin slot is currently inactive/offline."}'
     fi
     slot_read
     _now="$(now_ts)"
