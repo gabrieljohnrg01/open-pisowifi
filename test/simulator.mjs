@@ -23,6 +23,7 @@ const state = {
   operator_password: 'operator',
   anti_tether: true,
   adult_shield: false,
+  gpio: { chip: 'gpiochip0', pulse_pin: 12, relay_pin: 11, relay_active_high: true, powercut: true },
   rates: [
     { pesos: 1, minutes: 10, down_kbps: 5120, up_kbps: 2048, data_mb: 0 },
     { pesos: 5, minutes: 60, down_kbps: 10240, up_kbps: 5120, data_mb: 0 },
@@ -252,6 +253,7 @@ const server = http.createServer(async (req, res) => {
         role,
         username,
         accounts: { admin_username: state.admin_username, operator_username: state.operator_username },
+        gpio: state.gpio,
         title: state.title,
         anti_tether: state.anti_tether,
         adult_shield: state.adult_shield,
@@ -299,6 +301,22 @@ const server = http.createServer(async (req, res) => {
         if (pw) state.operator_password = pw;
       } else return sendJson(res, 400, { error: 'Invalid target' });
       return sendJson(res, 200, { ok: true, target: body.target });
+    }
+    if (action === 'gpio-save') {
+      if (!needAdmin()) return;
+      const pPin = Number(body.pulse_pin);
+      const rPin = Number(body.relay_pin);
+      if (Number.isNaN(pPin) || Number.isNaN(rPin) || pPin === rPin) {
+        return sendJson(res, 400, { error: 'Pulse pin and Relay pin must be valid and different' });
+      }
+      state.gpio = {
+        chip: String(body.chip || 'gpiochip0'),
+        pulse_pin: pPin,
+        relay_pin: rPin,
+        relay_active_high: body.relay_active_high !== false,
+        powercut: body.powercut !== false,
+      };
+      return sendJson(res, 200, { ok: true });
     }
     if (action === 'toggle-antitether') {
       if (!needAdmin()) return;

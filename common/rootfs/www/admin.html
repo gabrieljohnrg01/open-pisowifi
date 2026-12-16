@@ -385,6 +385,57 @@
       <section class="card" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
+            <div class="card-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+                <line x1="12" y1="2" x2="12" y2="12"/>
+              </svg>
+            </div>
+            <div>
+              <h2>Coinbox Powercut &amp; GPIO Pins</h2>
+              <p class="card-sub">Cut 12V coin-slot power when idle &amp; customize Orange Pi GPIO lines</p>
+            </div>
+          </div>
+        </div>
+        <div class="toggle-row" style="margin-bottom:14px;">
+          <label class="toggle-item">
+            <input type="checkbox" id="chkPowercut" checked>
+            Coin-Slot Powercut (Cut 12V when idle)
+          </label>
+          <span class="toggle-divider"></span>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkRelayHigh" checked>
+            Relay Active-HIGH (uncheck for Active-LOW relay modules)
+          </label>
+        </div>
+        <div class="form-row">
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="5" y="5" width="14" height="14" rx="2"/>
+            </svg>
+            <input id="gpioChip" type="text" value="gpiochip0" placeholder="GPIO Chip">
+          </div>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+            </svg>
+            <input id="gpioPulse" type="number" min="0" value="12" placeholder="Coin Pulse Line">
+          </div>
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+              <line x1="12" y1="2" x2="12" y2="12"/>
+            </svg>
+            <input id="gpioRelay" type="number" min="0" value="11" placeholder="Relay Line">
+          </div>
+          <button id="btnSaveGpio" class="btn btn-primary btn-rect btn-mob-full">Save &amp; Apply</button>
+        </div>
+        <p id="gpioMsg" class="msg"></p>
+      </section>
+
+      <section class="card" data-admin-only="1">
+        <div class="card-head">
+          <div class="card-title-wrap">
             <div class="card-icon purple">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
                 <rect x="3" y="11" width="18" height="11" rx="2"/>

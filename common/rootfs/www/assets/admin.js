@@ -51,6 +51,13 @@
         if (!$('newAdminUser').matches(':focus')) $('newAdminUser').value = d.accounts.admin_username || 'admin';
         if (!$('newOpUser').matches(':focus')) $('newOpUser').value = d.accounts.operator_username || 'operator';
       }
+      if (d.gpio) {
+        if (!$('gpioChip').matches(':focus')) $('gpioChip').value = d.gpio.chip || 'gpiochip0';
+        if (!$('gpioPulse').matches(':focus')) $('gpioPulse').value = d.gpio.pulse_pin ?? 12;
+        if (!$('gpioRelay').matches(':focus')) $('gpioRelay').value = d.gpio.relay_pin ?? 11;
+        $('chkPowercut').checked = d.gpio.powercut !== false;
+        $('chkRelayHigh').checked = d.gpio.relay_active_high !== false;
+      }
 
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.classList.toggle('hidden', !isAdmin);
@@ -192,6 +199,29 @@
 
   $('btnSaveAdminPw').addEventListener('click', () => saveAccount('admin', 'newAdminUser', 'newAdminPw'));
   $('btnSaveOpPw').addEventListener('click', () => saveAccount('operator', 'newOpUser', 'newOpPw'));
+
+  $('btnSaveGpio').addEventListener('click', async () => {
+    const chip = $('gpioChip').value.trim() || 'gpiochip0';
+    const pulse_pin = Number($('gpioPulse').value);
+    const relay_pin = Number($('gpioRelay').value);
+    const powercut = $('chkPowercut').checked;
+    const relay_active_high = $('chkRelayHigh').checked;
+    const msg = $('gpioMsg');
+    if (Number.isNaN(pulse_pin) || Number.isNaN(relay_pin) || pulse_pin === relay_pin) {
+      msg.className = 'msg err';
+      msg.textContent = 'Pulse pin and Relay pin must be valid and different.';
+      return;
+    }
+    try {
+      await adminApi('gpio-save', 'POST', { chip, pulse_pin, relay_pin, powercut, relay_active_high });
+      msg.className = 'msg';
+      msg.textContent = `✓ Saved (${chip}: pulse=${pulse_pin}, relay=${relay_pin}, powercut=${powercut ? 'ON' : 'OFF'}).`;
+      loadDashboard();
+    } catch (e) {
+      msg.className = 'msg err';
+      msg.textContent = e.message;
+    }
+  });
 
   $('adminPass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('btnLogin').click();

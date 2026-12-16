@@ -97,7 +97,16 @@ case "$ACTION" in
     _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
     _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
 
-    json_reply "200 OK" "{\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    GPIO_CHIP="gpiochip0"
+    COIN_PULSE_PIN=12
+    COIN_RELAY_PIN=11
+    COIN_RELAY_ACTIVE_HIGH=1
+    COIN_POWERCUT=1
+    [ -f /etc/openwifi/gpio.conf ] && . /etc/openwifi/gpio.conf
+    _pc_bool="true"; [ "$COIN_POWERCUT" = "0" ] && _pc_bool="false"
+    _ah_bool="true"; [ "$COIN_RELAY_ACTIVE_HIGH" = "0" ] && _ah_bool="false"
+
+    json_reply "200 OK" "{\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
@@ -223,6 +232,29 @@ case "$ACTION" in
     fi
     chmod 600 "$CONFIG_FILE"
     json_reply "200 OK" "{\"ok\":true,\"target\":\"${_target}\"}"
+    ;;
+
+  gpio-save)
+    require_admin
+    _chip="$(echo "$BODY" | jsonfilter -e '@.chip' 2>/dev/null | tr -cd 'A-Za-z0-9_-')"
+    _pulse="$(echo "$BODY" | jsonfilter -e '@.pulse_pin' 2>/dev/null | tr -cd '0-9')"
+    _relay="$(echo "$BODY" | jsonfilter -e '@.relay_pin' 2>/dev/null | tr -cd '0-9')"
+    _ah="$(echo "$BODY" | jsonfilter -e '@.relay_active_high' 2>/dev/null)"
+    _pc="$(echo "$BODY" | jsonfilter -e '@.powercut' 2>/dev/null)"
+    [ -n "$_chip" ] || _chip="gpiochip0"
+    [ -n "$_pulse" ] && [ -n "$_relay" ] || json_reply "400 Bad Request" '{"error":"Valid pulse_pin and relay_pin required"}'
+    [ "$_pulse" != "$_relay" ] || json_reply "400 Bad Request" '{"error":"Pulse pin and Relay pin must be different"}'
+    _ah_i=1; [ "$_ah" = "false" ] && _ah_i=0
+    _pc_i=1; [ "$_pc" = "false" ] && _pc_i=0
+    cat > /etc/openwifi/gpio.conf <<EOF
+GPIO_CHIP='${_chip}'
+COIN_PULSE_PIN=${_pulse}
+COIN_RELAY_PIN=${_relay}
+COIN_RELAY_ACTIVE_HIGH=${_ah_i}
+COIN_POWERCUT=${_pc_i}
+EOF
+    [ -x /etc/init.d/openwifi-coingpio ] && /etc/init.d/openwifi-coingpio restart >/dev/null 2>&1 || true
+    json_reply "200 OK" '{"ok":true}'
     ;;
 
   vlan-add)

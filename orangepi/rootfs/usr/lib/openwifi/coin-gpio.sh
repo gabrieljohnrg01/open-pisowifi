@@ -13,6 +13,7 @@ GPIO_CHIP="${GPIO_CHIP:-gpiochip0}"
 PULSE_LINE="${COIN_PULSE_PIN:-12}"
 RELAY_LINE="${COIN_RELAY_PIN:-11}"
 RELAY_ACTIVE_HIGH="${COIN_RELAY_ACTIVE_HIGH:-1}"
+COIN_POWERCUT="${COIN_POWERCUT:-1}"
 RELAY_HOLD_PID=""
 
 log() {
@@ -38,6 +39,13 @@ set_relay() {
 }
 
 relay_watcher() {
+    if [ "$COIN_POWERCUT" = "0" ]; then
+        set_relay 1
+        log "Coin-slot powercut disabled — relay held ON"
+        trap 'if [ -n "$RELAY_HOLD_PID" ]; then kill "$RELAY_HOLD_PID" 2>/dev/null; fi; exit 0' INT TERM
+        while true; do sleep 30; done
+    fi
+
     _prev="0"
     set_relay 0
     trap 'if [ -n "$RELAY_HOLD_PID" ]; then kill "$RELAY_HOLD_PID" 2>/dev/null; fi; exit 0' INT TERM
