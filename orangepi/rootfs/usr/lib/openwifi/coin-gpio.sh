@@ -8,6 +8,8 @@
 #   COIN_RELAY_PIN = 11 (PA11 / Physical Pin 5 — 5V relay controlling 12V coin slot power)
 
 . /usr/lib/openwifi/store.sh
+# Load user GPIO overrides BEFORE applying defaults
+[ -f /etc/openwifi/gpio.conf ] && . /etc/openwifi/gpio.conf
 
 GPIO_CHIP="${GPIO_CHIP:-gpiochip0}"
 PULSE_LINE="${COIN_PULSE_PIN:-12}"
@@ -104,11 +106,11 @@ pulse_listener() {
 
 main() {
     store_init
-    [ -f /etc/openwifi/gpio.conf ] && . /etc/openwifi/gpio.conf
     relay_watcher &
     RELAY_PID=$!
     trap 'kill "$RELAY_PID" 2>/dev/null; exit 0' INT TERM
     pulse_listener
+    kill "$RELAY_PID" 2>/dev/null || true
 }
 
 main
