@@ -80,3 +80,15 @@ fw_set_antitether() {
         nft flush chain inet fw4 openwifi_anti_tether 2>/dev/null || true
     fi
 }
+
+# Toggle anti-VPN chain dynamically
+fw_set_antivpn() {
+    _enable="$1"
+    if [ "$_enable" = "true" ] || [ "$_enable" = "1" ]; then
+        if ! nft list chain inet fw4 openwifi_anti_vpn >/dev/null 2>&1; then
+            /etc/init.d/firewall reload >/dev/null 2>&1 || true
+        fi
+    else
+        nft flush chain inet fw4 openwifi_anti_vpn 2>/dev/null || true
+    fi
+}

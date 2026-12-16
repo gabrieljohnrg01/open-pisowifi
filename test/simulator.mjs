@@ -22,6 +22,7 @@ const state = {
   operator_username: 'operator',
   operator_password: 'operator',
   anti_tether: true,
+  anti_vpn: true,
   adult_shield: false,
   gpio: { chip: 'gpiochip0', pulse_pin: 12, relay_pin: 11, relay_active_high: true, powercut: true },
   rates: [
@@ -256,6 +257,7 @@ const server = http.createServer(async (req, res) => {
         gpio: state.gpio,
         title: state.title,
         anti_tether: state.anti_tether,
+        anti_vpn: state.anti_vpn,
         adult_shield: state.adult_shield,
         earnings: { total_pesos: total, monthly_pesos: monthly, last_24h_pesos: day24, transactions: state.sales.length },
         sessions: [...state.sessions.values()].map((s) => ({ ...s, remaining_sec: remainingOf(s) })),
@@ -322,6 +324,11 @@ const server = http.createServer(async (req, res) => {
       if (!needAdmin()) return;
       state.anti_tether = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, anti_tether: state.anti_tether });
+    }
+    if (action === 'toggle-antivpn') {
+      if (!needAdmin()) return;
+      state.anti_vpn = Boolean(body.enabled);
+      return sendJson(res, 200, { ok: true, anti_vpn: state.anti_vpn });
     }
     if (action === 'toggle-shield') {
       if (!needAdmin()) return;

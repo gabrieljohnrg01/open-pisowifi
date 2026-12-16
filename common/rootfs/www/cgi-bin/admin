@@ -93,6 +93,7 @@ case "$ACTION" in
     _tx_count="$(awk 'END {print (NR>1?NR-1:0)}' "$SALES_LOG" 2>/dev/null)"
 
     _at="$(cfg_get '@.anti_tether' 'true')"
+    _av="$(cfg_get '@.anti_vpn' 'true')"
     _sh="$(cfg_get '@.adult_shield' 'false')"
     _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
     _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
@@ -108,7 +109,7 @@ case "$ACTION" in
     _pc_bool="true"; [ "$COIN_POWERCUT" = "0" ] && _pc_bool="false"
     _ah_bool="true"; [ "$COIN_RELAY_ACTIVE_HIGH" = "0" ] && _ah_bool="false"
 
-    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
@@ -196,6 +197,19 @@ case "$ACTION" in
     sed -i "s/\"anti_tether\": *[a-z]*/\"anti_tether\": ${_en}/" "$CONFIG_FILE"
     fw_set_antitether "$_en"
     json_reply "200 OK" "{\"ok\":true,\"anti_tether\":${_en}}"
+    ;;
+
+  toggle-antivpn)
+    require_admin
+    _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
+    [ "$_en" = "true" ] || _en="false"
+    if grep -q '"anti_vpn"' "$CONFIG_FILE"; then
+        sed -i "s/\"anti_vpn\": *[a-z]*/\"anti_vpn\": ${_en}/" "$CONFIG_FILE"
+    else
+        sed -i "s/\"anti_tether\": *[a-z]*/&,\n  \"anti_vpn\": ${_en}/" "$CONFIG_FILE"
+    fi
+    fw_set_antivpn "$_en"
+    json_reply "200 OK" "{\"ok\":true,\"anti_vpn\":${_en}}"
     ;;
 
   toggle-shield)

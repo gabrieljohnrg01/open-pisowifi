@@ -134,6 +134,7 @@ main() {
     ensure_captive_dns
     shaping_init
     fw_set_antitether "$(cfg_get '@.anti_tether' 'true')"
+    fw_set_antivpn "$(cfg_get '@.anti_vpn' 'true')"
     shield_apply "$(cfg_get '@.adult_shield' 'false')"
     check_wan
     check_coinbox

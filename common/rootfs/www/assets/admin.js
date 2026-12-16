@@ -77,6 +77,7 @@
       $('sessionPill').textContent = `${d.sessions.length} Session${d.sessions.length === 1 ? '' : 's'}`;
 
       $('chkAntiTether').checked = !!d.anti_tether;
+      if ($('chkAntiVpn')) $('chkAntiVpn').checked = d.anti_vpn !== false;
       $('chkAdultShield').checked = !!d.adult_shield;
 
       const sb = $('sessionsBody');
@@ -235,6 +236,12 @@
   $('chkAntiTether').addEventListener('change', async (e) => {
     await adminApi('toggle-antitether', 'POST', { enabled: e.target.checked });
   });
+
+  if ($('chkAntiVpn')) {
+    $('chkAntiVpn').addEventListener('change', async (e) => {
+      await adminApi('toggle-antivpn', 'POST', { enabled: e.target.checked });
+    });
+  }
 
   $('chkAdultShield').addEventListener('change', async (e) => {
     await adminApi('toggle-shield', 'POST', { enabled: e.target.checked });

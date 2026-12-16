@@ -21,6 +21,7 @@ if [ ! -f /etc/openwifi/config.json ]; then
   "operator_username": "operator",
   "operator_password": "operator",
   "anti_tether": true,
+  "anti_vpn": true,
   "adult_shield": false,
   "default_down_kbps": 10240,
   "default_up_kbps": 5120,
