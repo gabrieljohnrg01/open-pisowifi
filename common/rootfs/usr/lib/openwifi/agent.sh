@@ -78,9 +78,31 @@ check_wan() {
     fi
 }
 
+CAPTIVE_DNS_PID="${RUN_DIR}/captive-dns.pid"
+
+ensure_captive_dns() {
+    if [ -f "$CAPTIVE_DNS_PID" ] && kill -0 "$(cat "$CAPTIVE_DNS_PID" 2>/dev/null)" 2>/dev/null; then
+        return 0
+    fi
+    # Wildcard DNS responder on port 5353 for UNAUTHENTICATED clients only:
+    # Answers every lookup with 10.0.0.1 so Android/iOS/Windows captive probes
+    # ALWAYS fire the "Sign in to Wi-Fi network" popup (even when WAN is offline).
+    dnsmasq \
+        --port=5353 \
+        --bind-interfaces \
+        --listen-address=10.0.0.1 \
+        --listen-address=127.0.0.1 \
+        --no-resolv \
+        --no-hosts \
+        --address=/#/10.0.0.1 \
+        --cache-size=0 \
+        --pid-file="$CAPTIVE_DNS_PID" 2>/dev/null || true
+}
+
 main() {
     store_init
     fw_ensure_table
+    ensure_captive_dns
     shaping_init
     fw_set_antitether "$(cfg_get '@.anti_tether' 'true')"
     shield_apply "$(cfg_get '@.adult_shield' 'false')"

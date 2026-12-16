@@ -25,15 +25,17 @@ table inet openwifi {
         # Allow authorized clients straight through
         ether saddr @authorized_macs return
 
-        # Allow traffic already destined for the router itself
+        # Redirect ALL unauthenticated DNS (including queries to 10.0.0.1:53) to captive responder (:5353 -> 10.0.0.1)
+        udp dport 53 redirect to :5353 comment "OpenPisoWiFi: capture DNS"
+        tcp dport 53 redirect to :5353 comment "OpenPisoWiFi: capture DNS TCP"
+
+        # Allow traffic already destined for the router itself (e.g., 10.0.0.1:80)
         fib daddr type local return
 
         # Allow walled-garden destinations (e.g., optional payment gateways)
         ip daddr @walled_garden return
 
-        # Redirect unauthenticated DNS & HTTP to the router
-        udp dport 53 redirect to :53 comment "OpenPisoWiFi: capture DNS"
-        tcp dport 53 redirect to :53 comment "OpenPisoWiFi: capture DNS TCP"
+        # Redirect unauthenticated HTTP to the router
         tcp dport 80 redirect to :80 comment "OpenPisoWiFi: captive portal HTTP"
     }
 
