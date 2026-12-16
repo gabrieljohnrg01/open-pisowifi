@@ -4,7 +4,7 @@
 # walled-garden DNS resolution, and anti-tethering toggle.
 
 FW_TABLE="inet openwifi"
-FW_NFT_FILE="/etc/nftables.d/20-openwifi-portal.nft"
+FW_NFT_FILE="/etc/openwifi/portal.nft"
 ANTITETHER_FILE="/etc/nftables.d/30-openwifi-antitether.nft"
 
 fw_ensure_table() {

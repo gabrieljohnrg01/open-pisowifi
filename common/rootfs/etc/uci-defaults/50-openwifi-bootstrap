@@ -101,14 +101,8 @@ uci set uhttpd.coinbox.max_connections='64'
 uci set uhttpd.coinbox.script_timeout='30'
 uci commit uhttpd
 
-# 6. Firewall: disable blanket lan->wan forward (managed by inet openwifi nftables table)
-for idx in $(uci show firewall 2>/dev/null | awk -F'[][]' '/=forwarding$/ {print $2}'); do
-  SRC="$(uci -q get "firewall.@forwarding[$idx].src")"
-  DST="$(uci -q get "firewall.@forwarding[$idx].dest")"
-  if [ "$SRC" = "lan" ] && [ "$DST" = "wan" ]; then
-    uci set "firewall.@forwarding[$idx].enabled=0"
-  fi
-done
+# 6. Firewall: keep lan->wan forwarding enabled in fw4 (NAT masquerade);
+# unauthorized LAN clients are blocked earlier by `table inet openwifi` (priority filter - 5).
 uci commit firewall
 
 exit 0
