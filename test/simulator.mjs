@@ -167,7 +167,7 @@ const server = http.createServer(async (req, res) => {
       const left = Math.max(0, state.slot.expiresAt - nowSec());
       const slotOwner = state.slot.mac === DEMO_MAC && (left > 0 || state.slot.pesos > 0) ? 'self' : 'none';
       return sendJson(res, 200, {
-        title: state.title, mac: DEMO_MAC, ip: DEMO_IP,
+        title: state.title, wan_online: true, mac: DEMO_MAC, ip: DEMO_IP,
         state: cur ? cur.state : 'disconnected',
         remaining_sec: remainingOf(cur),
         down_kbps: cur ? cur.down_kbps : 0,

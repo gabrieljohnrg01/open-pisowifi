@@ -104,12 +104,19 @@ case "$ACTION" in
         fi
     fi
 
+    _wan="true"
+    if [ -f "${RUN_DIR}/wan.online" ] && [ "$(cat "${RUN_DIR}/wan.online" 2>/dev/null)" = "0" ]; then
+        _wan="false"
+    fi
     _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
     _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
-    json_reply "200 OK" "{\"title\":\"${_title}\",\"mac\":\"${CLIENT_MAC}\",\"ip\":\"${CLIENT_IP}\",\"state\":\"${_state}\",\"remaining_sec\":${_rem},\"down_kbps\":${_down},\"up_kbps\":${_up},\"data_cap_bytes\":${_cap},\"bytes_used\":${_used},\"slot\":{\"owner\":\"${_slot_owner}\",\"seconds_left\":${_slot_left},\"pesos\":${_slot_pesos}},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"title\":\"${_title}\",\"wan_online\":${_wan},\"mac\":\"${CLIENT_MAC}\",\"ip\":\"${CLIENT_IP}\",\"state\":\"${_state}\",\"remaining_sec\":${_rem},\"down_kbps\":${_down},\"up_kbps\":${_up},\"data_cap_bytes\":${_cap},\"bytes_used\":${_used},\"slot\":{\"owner\":\"${_slot_owner}\",\"seconds_left\":${_slot_left},\"pesos\":${_slot_pesos}},\"rates\":${_rates}}"
     ;;
 
   slot-open)
+    if [ -f "${RUN_DIR}/wan.online" ] && [ "$(cat "${RUN_DIR}/wan.online" 2>/dev/null)" = "0" ]; then
+        json_reply "503 Service Unavailable" '{"error":"Internet is currently unavailable. Coin slot is disabled."}'
+    fi
     slot_read
     _now="$(now_ts)"
     _tout="$(cfg_get '@.slot_timeout_sec' 60)"

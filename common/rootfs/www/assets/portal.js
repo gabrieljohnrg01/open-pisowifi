@@ -138,6 +138,16 @@
     badge.textContent = sessionState === 'active' ? 'Connected' :
                         sessionState === 'paused' ? 'Paused' : 'Disconnected';
 
+    const wanOnline = d.wan_online !== false;
+    const btnCoin = $('btnInsertCoin');
+    btnCoin.disabled = !wanOnline;
+    if (!wanOnline) {
+      btnCoin.title = 'Internet is currently unavailable';
+      setMsg('Internet is currently unavailable — coin slot is disabled.', true);
+    } else if ($('msgBox').textContent.includes('coin slot is disabled')) {
+      setMsg('');
+    }
+
     $('btnPause').classList.toggle('hidden', sessionState !== 'active');
     $('btnResume').classList.toggle('hidden', sessionState !== 'paused');
 

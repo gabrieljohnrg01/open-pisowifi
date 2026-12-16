@@ -68,12 +68,23 @@ tick_sessions() {
     done
 }
 
+WAN_STATUS_FILE="${RUN_DIR}/wan.online"
+
+check_wan() {
+    if ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; then
+        echo "1" > "$WAN_STATUS_FILE"
+    else
+        echo "0" > "$WAN_STATUS_FILE"
+    fi
+}
+
 main() {
     store_init
     fw_ensure_table
     shaping_init
     fw_set_antitether "$(cfg_get '@.anti_tether' 'true')"
     shield_apply "$(cfg_get '@.adult_shield' 'false')"
+    check_wan
     fw_refresh_walled_garden
     restore_sessions
 
@@ -82,6 +93,10 @@ main() {
     while true; do
         tick_sessions
         _tick=$((_tick + 1))
+        # Every 15s (3 * 5s): check WAN internet availability
+        if [ $((_tick % 3)) -eq 0 ]; then
+            check_wan
+        fi
         # Every 60s (12 * 5s): check WireGuard watchdog
         if [ $((_tick % 12)) -eq 0 ]; then
             watchdog_wg_check
