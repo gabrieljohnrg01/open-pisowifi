@@ -85,8 +85,8 @@ ensure_captive_dns() {
         return 0
     fi
     # Wildcard DNS responder on port 5353 for UNAUTHENTICATED clients only:
-    # Answers every lookup with 10.0.0.1 so Android/iOS/Windows captive probes
-    # ALWAYS fire the "Sign in to Wi-Fi network" popup (even when WAN is offline).
+    # --local=/#/ + --filter-AAAA prevents DNS REFUSED on IPv6 AAAA queries so Android/iOS
+    # captive probes ALWAYS get a clean 10.0.0.1 answer and pop up "Sign in to Wi-Fi network".
     dnsmasq \
         --port=5353 \
         --bind-interfaces \
@@ -94,6 +94,8 @@ ensure_captive_dns() {
         --listen-address=127.0.0.1 \
         --no-resolv \
         --no-hosts \
+        --local=/#/ \
+        --filter-AAAA \
         --address=/#/10.0.0.1 \
         --cache-size=0 \
         --pid-file="$CAPTIVE_DNS_PID" 2>/dev/null || true

@@ -48,9 +48,7 @@ uci set dhcp.lan.force='1'
 uci set dhcp.lan.dhcpv6='disabled'
 uci set dhcp.lan.ra='disabled'
 uci -q delete dhcp.lan.ra_flags || true
-# RFC 8910 Captive Portal API (Option 114) for instant Android/iOS sign-in popup
 uci -q del_list dhcp.lan.dhcp_option='114,http://10.0.0.1/cgi-bin/capport' || true
-uci add_list dhcp.lan.dhcp_option='114,http://10.0.0.1/cgi-bin/capport'
 uci commit dhcp
 
 # 3. Wireless default open hotspot (only if radios exist and not yet configured)

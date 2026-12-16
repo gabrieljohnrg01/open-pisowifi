@@ -14,6 +14,8 @@ PULSE_LINE="${COIN_PULSE_PIN:-12}"
 RELAY_LINE="${COIN_RELAY_PIN:-11}"
 RELAY_ACTIVE_HIGH="${COIN_RELAY_ACTIVE_HIGH:-1}"
 COIN_POWERCUT="${COIN_POWERCUT:-1}"
+COIN_BOOT_IGNORE_SEC="${COIN_BOOT_IGNORE_SEC:-2}"
+RELAY_ON_FILE="${RUN_DIR}/relay_on.ts"
 RELAY_HOLD_PID=""
 
 log() {
@@ -58,6 +60,11 @@ relay_watcher() {
             _want="0"
         fi
         if [ "$_want" != "$_prev" ]; then
+            if [ "$_want" = "1" ]; then
+                now_ts > "$RELAY_ON_FILE"
+            else
+                rm -f "$RELAY_ON_FILE"
+            fi
             set_relay "$_want"
             log "Relay -> ${_want}"
             _prev="$_want"
@@ -76,8 +83,16 @@ pulse_listener() {
     # libgpiod v2 syntax: -c <chip> -e falling -b pull-up -p 25ms (hardware/kernel debounce!)
     gpiomon -c "$GPIO_CHIP" -e falling -b pull-up -p 25ms -F "%S" "$PULSE_LINE" 2>/dev/null | while read -r _sec; do
         [ -n "$_sec" ] || continue
-        slot_read
         _now="$(now_ts)"
+        # Ignore coin-acceptor power-on glitch pulse for first COIN_BOOT_IGNORE_SEC after relay turns ON
+        if [ -f "$RELAY_ON_FILE" ]; then
+            _on_ts="$(cat "$RELAY_ON_FILE" 2>/dev/null || echo 0)"
+            if [ $((_now - _on_ts)) -lt "$COIN_BOOT_IGNORE_SEC" ]; then
+                log "Ignored power-on glitch pulse (${_now} - ${_on_ts} < ${COIN_BOOT_IGNORE_SEC}s)"
+                continue
+            fi
+        fi
+        slot_read
         if [ -n "$SLOT_MAC" ] && [ "${SLOT_EXPIRES:-0}" -gt "$_now" ]; then
             _tout="$(cfg_get '@.slot_timeout_sec' 60)"
             _new_pesos=$(( ${SLOT_PESOS:-0} + 1 ))
