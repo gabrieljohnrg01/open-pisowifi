@@ -62,6 +62,9 @@
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.classList.toggle('hidden', !isAdmin);
       });
+      // Show Orange Pi GPIO card only on Orange Pi hardware (routers use wireless ESP8266 D5/D6)
+      const isOrangePi = (d.platform || 'orangepi') === 'orangepi';
+      if ($('gpioCard')) $('gpioCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
 
       const earn = d.earnings || d.sales || {};
       $('earn24h').textContent = `PHP ${earn.last_24h_pesos || 0}`;
