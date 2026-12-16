@@ -108,7 +108,7 @@
           const downM = (r.down_kbps / 1024).toFixed(0);
           const upM = (r.up_kbps / 1024).toFixed(0);
           const cap = r.data_mb > 0 ? `${r.data_mb} MB` : 'Unlimited';
-          tr.innerHTML = `<td class="rate-php">PHP ${r.pesos}</td><td><span class="cell-icon">${ICON_CLOCK}${hrs}</span></td><td>${downM} / ${upM} Mbps</td><td>${cap}</td><td><button class="btn btn-danger btn-sm" data-delr="${idx}">${ICON_TRASH} Delete</button></td>`;
+          tr.innerHTML = `<td class="rate-php">PHP ${r.pesos}</td><td><span class="cell-icon">${ICON_CLOCK}${hrs}</span></td><td>${downM} / ${upM} Mbps</td><td>${cap}</td><td><div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" data-editr="${idx}">Edit</button><button class="btn btn-danger btn-sm" data-delr="${idx}">${ICON_TRASH} Delete</button></div></td>`;
           rb.appendChild(tr);
         });
       }
@@ -274,6 +274,7 @@
       await adminApi('rates-save', 'POST', { rates: next });
       $('ratePesos').value = '';
       $('rateMin').value = '';
+      $('btnAddRate').textContent = '+ Add Rate';
       msg.className = 'msg';
       msg.textContent = `✓ Saved PHP ${pesos} (${minutes} min) rate.`;
       loadDashboard();
@@ -323,7 +324,7 @@
   });
 
   document.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-kick],[data-delv],[data-delr],[data-copy]');
+    const btn = e.target.closest('[data-kick],[data-delv],[data-delr],[data-editr],[data-copy]');
     if (!btn) return;
     if (btn.dataset.kick) {
       await adminApi('kick', 'POST', { mac: btn.dataset.kick });
@@ -332,6 +333,20 @@
     if (btn.dataset.delv) {
       await adminApi('voucher-delete', 'POST', { code: btn.dataset.delv });
       return loadDashboard();
+    }
+    if (btn.dataset.editr !== undefined) {
+      const r = currentRates[Number(btn.dataset.editr)];
+      if (!r) return;
+      $('ratePesos').value = r.pesos;
+      $('rateMin').value = r.minutes;
+      $('rateDown').value = Math.round(r.down_kbps / 1024);
+      $('rateUp').value = Math.round(r.up_kbps / 1024);
+      $('rateMb').value = r.data_mb || 0;
+      $('btnAddRate').textContent = 'Save Rate';
+      $('ratesMsg').className = 'msg';
+      $('ratesMsg').textContent = `Editing PHP ${r.pesos} — update values above and click Save Rate.`;
+      $('rateMin').focus();
+      return;
     }
     if (btn.dataset.delr !== undefined) {
       const idx = Number(btn.dataset.delr);
