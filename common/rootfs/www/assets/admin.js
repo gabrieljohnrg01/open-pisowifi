@@ -43,9 +43,14 @@
       $('dash').classList.remove('hidden');
 
       $('roleTitle').textContent = isAdmin ? 'Admin' : 'Operator';
-      $('roleBadge').textContent = isAdmin ? 'Admin' : 'Operator';
+      $('roleBadge').textContent = `${isAdmin ? 'Admin' : 'Operator'} (${d.username || ''})`;
       $('roleBadge').className = isAdmin ? 'badge badge-on' : 'badge badge-pause';
       $('btnLogout').classList.remove('hidden');
+
+      if (d.accounts) {
+        if (!$('newAdminUser').matches(':focus')) $('newAdminUser').value = d.accounts.admin_username || 'admin';
+        if (!$('newOpUser').matches(':focus')) $('newOpUser').value = d.accounts.operator_username || 'operator';
+      }
 
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.classList.toggle('hidden', !isAdmin);
@@ -120,9 +125,19 @@
   }
 
   $('btnLogin').addEventListener('click', () => {
-    token = $('adminPass').value.trim();
+    const u = $('adminUser').value.trim();
+    const p = $('adminPass').value.trim();
+    if (!u || !p) {
+      $('loginMsg').textContent = 'Enter both username and password.';
+      return;
+    }
+    token = `${u}:${p}`;
     sessionStorage.setItem('openwifi_admin', token);
     loadDashboard();
+  });
+
+  $('adminUser').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('adminPass').focus();
   });
 
   $('btnLogout').addEventListener('click', () => {
@@ -137,31 +152,46 @@
     $('loginCard').classList.remove('hidden');
   });
 
-  async function savePassword(target, inputId) {
-    const pw = $(inputId).value.trim();
+  async function saveAccount(target, userInputId, pwInputId) {
+    const username = $(userInputId).value.trim();
+    const pw = $(pwInputId).value.trim();
     const msg = $('pwMsg');
-    if (pw.length < 4) {
+    if (!username && !pw) {
+      msg.className = 'msg err';
+      msg.textContent = 'Enter a new username or password.';
+      return;
+    }
+    if (username && username.length < 3) {
+      msg.className = 'msg err';
+      msg.textContent = 'Username must be at least 3 characters.';
+      return;
+    }
+    if (pw && pw.length < 4) {
       msg.className = 'msg err';
       msg.textContent = 'Password must be at least 4 characters.';
       return;
     }
     try {
-      await adminApi('password-save', 'POST', { target, new_password: pw });
-      $(inputId).value = '';
+      await adminApi('account-save', 'POST', { target, username, new_password: pw });
+      $(pwInputId).value = '';
       if (target === 'admin') {
-        token = pw;
-        sessionStorage.setItem('openwifi_admin', pw);
+        const parts = token.split(':');
+        const nextU = username || parts[0];
+        const nextP = pw || parts.slice(1).join(':');
+        token = `${nextU}:${nextP}`;
+        sessionStorage.setItem('openwifi_admin', token);
       }
       msg.className = 'msg';
-      msg.textContent = `✓ ${target === 'admin' ? 'Admin' : 'Operator'} password updated!`;
+      msg.textContent = `✓ ${target === 'admin' ? 'Admin' : 'Operator'} account updated!`;
+      loadDashboard();
     } catch (e) {
       msg.className = 'msg err';
       msg.textContent = e.message;
     }
   }
 
-  $('btnSaveAdminPw').addEventListener('click', () => savePassword('admin', 'newAdminPw'));
-  $('btnSaveOpPw').addEventListener('click', () => savePassword('operator', 'newOpPw'));
+  $('btnSaveAdminPw').addEventListener('click', () => saveAccount('admin', 'newAdminUser', 'newAdminPw'));
+  $('btnSaveOpPw').addEventListener('click', () => saveAccount('operator', 'newOpUser', 'newOpPw'));
 
   $('adminPass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('btnLogin').click();

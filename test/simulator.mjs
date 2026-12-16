@@ -17,7 +17,9 @@ const PORT = Number(process.env.PORT || 8080);
 // Simulated router state
 const state = {
   title: 'OpenPisoWiFi (Simulator)',
+  admin_username: 'admin',
   admin_password: 'admin',
+  operator_username: 'operator',
   operator_password: 'operator',
   anti_tether: true,
   adult_shield: false,
@@ -228,9 +230,10 @@ const server = http.createServer(async (req, res) => {
   if (p === '/cgi-bin/admin') {
     const auth = req.headers.authorization || '';
     let role = '';
-    if (auth === `Bearer ${state.admin_password}`) role = 'admin';
-    else if (auth === `Bearer ${state.operator_password}`) role = 'operator';
-    else return sendJson(res, 401, { error: 'Invalid password (simulator: admin or operator)' });
+    let username = '';
+    if (auth === `Bearer ${state.admin_username}:${state.admin_password}`) { role = 'admin'; username = state.admin_username; }
+    else if (auth === `Bearer ${state.operator_username}:${state.operator_password}`) { role = 'operator'; username = state.operator_username; }
+    else return sendJson(res, 401, { error: 'Invalid username or password (simulator: admin/admin or operator/operator)' });
 
     const body = req.method === 'POST' ? await readJson(req) : {};
     const needAdmin = () => {
@@ -247,6 +250,8 @@ const server = http.createServer(async (req, res) => {
       const day24 = state.sales.filter((x) => x.ts >= now - 86400).reduce((a, b) => a + b.pesos, 0);
       return sendJson(res, 200, {
         role,
+        username,
+        accounts: { admin_username: state.admin_username, operator_username: state.operator_username },
         title: state.title,
         anti_tether: state.anti_tether,
         adult_shield: state.adult_shield,
@@ -280,13 +285,19 @@ const server = http.createServer(async (req, res) => {
       state.rates = body.rates;
       return sendJson(res, 200, { ok: true });
     }
-    if (action === 'password-save') {
+    if (action === 'account-save' || action === 'password-save') {
       if (!needAdmin()) return;
+      const u = String(body.username || '').trim();
       const pw = String(body.new_password || '').trim();
-      if (pw.length < 4) return sendJson(res, 400, { error: 'Password must be at least 4 characters' });
-      if (body.target === 'admin') state.admin_password = pw;
-      else if (body.target === 'operator') state.operator_password = pw;
-      else return sendJson(res, 400, { error: 'Invalid target' });
+      if (u && u.length < 3) return sendJson(res, 400, { error: 'Username must be at least 3 characters' });
+      if (pw && pw.length < 4) return sendJson(res, 400, { error: 'Password must be at least 4 characters' });
+      if (body.target === 'admin') {
+        if (u) state.admin_username = u;
+        if (pw) state.admin_password = pw;
+      } else if (body.target === 'operator') {
+        if (u) state.operator_username = u;
+        if (pw) state.operator_password = pw;
+      } else return sendJson(res, 400, { error: 'Invalid target' });
       return sendJson(res, 200, { ok: true, target: body.target });
     }
     if (action === 'toggle-antitether') {
@@ -304,7 +315,7 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/cgi-bin/flash') {
     const auth = req.headers.authorization || '';
-    if (auth !== `Bearer ${state.admin_password}`) return sendJson(res, 401, { error: 'Unauthorized' });
+    if (auth !== `Bearer ${state.admin_username}:${state.admin_password}`) return sendJson(res, 401, { error: 'Unauthorized' });
     return sendJson(res, 200, { ok: true, message: 'Simulator: firmware upload received (no real flash performed).' });
   }
 

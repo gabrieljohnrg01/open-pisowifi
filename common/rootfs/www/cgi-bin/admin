@@ -23,18 +23,23 @@ qparam() {
     echo "$QUERY_STRING" | tr '&' '\n' | awk -F= -v k="$1" '$1==k {print $2; exit}'
 }
 
-# Verify Bearer password -> determine role (admin or operator)
+# Verify Bearer <username>:<password> -> determine role (admin or operator)
+ADMIN_USER="$(cfg_get '@.admin_username' 'admin')"
 ADMIN_PASS="$(cfg_get '@.admin_password' '')"
+OP_USER="$(cfg_get '@.operator_username' 'operator')"
 OP_PASS="$(cfg_get '@.operator_password' '')"
 AUTH_HDR="${HTTP_AUTHORIZATION:-}"
 PROVIDED="${AUTH_HDR#Bearer }"
 ROLE=""
-if [ -n "$ADMIN_PASS" ] && [ "$PROVIDED" = "$ADMIN_PASS" ]; then
+CUR_USER=""
+if [ -n "$ADMIN_PASS" ] && [ "$PROVIDED" = "${ADMIN_USER}:${ADMIN_PASS}" ]; then
     ROLE="admin"
-elif [ -n "$OP_PASS" ] && [ "$PROVIDED" = "$OP_PASS" ]; then
+    CUR_USER="$ADMIN_USER"
+elif [ -n "$OP_PASS" ] && [ "$PROVIDED" = "${OP_USER}:${OP_PASS}" ]; then
     ROLE="operator"
+    CUR_USER="$OP_USER"
 else
-    json_reply "401 Unauthorized" '{"error":"Invalid password"}'
+    json_reply "401 Unauthorized" '{"error":"Invalid username or password"}'
 fi
 
 require_admin() {
@@ -92,7 +97,7 @@ case "$ACTION" in
     _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
     _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
 
-    json_reply "200 OK" "{\"role\":\"${ROLE}\",\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
@@ -190,20 +195,31 @@ case "$ACTION" in
     json_reply "200 OK" "{\"ok\":true,\"adult_shield\":${_en}}"
     ;;
 
-  password-save)
+  account-save|password-save)
     require_admin
     _target="$(echo "$BODY" | jsonfilter -e '@.target' 2>/dev/null)"
+    _newuser="$(echo "$BODY" | jsonfilter -e '@.username' 2>/dev/null | tr -cd 'A-Za-z0-9_.-')"
     _newpw="$(echo "$BODY" | jsonfilter -e '@.new_password' 2>/dev/null | tr -cd 'A-Za-z0-9_@.!#$%^&*-')"
-    [ ${#_newpw} -ge 4 ] || json_reply "400 Bad Request" '{"error":"Password must be at least 4 characters"}'
     case "$_target" in
-      admin) _key="admin_password" ;;
-      operator) _key="operator_password" ;;
+      admin) _ukey="admin_username"; _pkey="admin_password" ;;
+      operator) _ukey="operator_username"; _pkey="operator_password" ;;
       *) json_reply "400 Bad Request" '{"error":"Invalid account target"}' ;;
     esac
-    if grep -q "\"${_key}\"" "$CONFIG_FILE"; then
-        sed -i "s/\"${_key}\": *\"[^\"]*\"/\"${_key}\": \"${_newpw}\"/" "$CONFIG_FILE"
-    else
-        sed -i "s/\"admin_password\": *\"[^\"]*\"/&,\n  \"${_key}\": \"${_newpw}\"/" "$CONFIG_FILE"
+    if [ -n "$_newuser" ]; then
+        [ ${#_newuser} -ge 3 ] || json_reply "400 Bad Request" '{"error":"Username must be at least 3 characters"}'
+        if grep -q "\"${_ukey}\"" "$CONFIG_FILE"; then
+            sed -i "s/\"${_ukey}\": *\"[^\"]*\"/\"${_ukey}\": \"${_newuser}\"/" "$CONFIG_FILE"
+        else
+            sed -i "s/\"portal_title\": *\"[^\"]*\"/&,\n  \"${_ukey}\": \"${_newuser}\"/" "$CONFIG_FILE"
+        fi
+    fi
+    if [ -n "$_newpw" ]; then
+        [ ${#_newpw} -ge 4 ] || json_reply "400 Bad Request" '{"error":"Password must be at least 4 characters"}'
+        if grep -q "\"${_pkey}\"" "$CONFIG_FILE"; then
+            sed -i "s/\"${_pkey}\": *\"[^\"]*\"/\"${_pkey}\": \"${_newpw}\"/" "$CONFIG_FILE"
+        else
+            sed -i "s/\"admin_password\": *\"[^\"]*\"/&,\n  \"${_pkey}\": \"${_newpw}\"/" "$CONFIG_FILE"
+        fi
     fi
     chmod 600 "$CONFIG_FILE"
     json_reply "200 OK" "{\"ok\":true,\"target\":\"${_target}\"}"

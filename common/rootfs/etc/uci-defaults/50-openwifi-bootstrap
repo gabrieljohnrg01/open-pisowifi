@@ -18,7 +18,9 @@ if [ ! -f /etc/openwifi/config.json ]; then
   cat > /etc/openwifi/config.json <<EOF
 {
   "portal_title": "OpenPisoWiFi",
+  "admin_username": "admin",
   "admin_password": "${INIT_PASS}",
+  "operator_username": "operator",
   "operator_password": "${OP_PASS}",
   "anti_tether": true,
   "adult_shield": false,
@@ -36,7 +38,7 @@ if [ ! -f /etc/openwifi/config.json ]; then
 }
 EOF
   chmod 600 /etc/openwifi/config.json
-  printf "Initial Admin Password:    %s\nInitial Operator Password: %s\nLogin at: http://10.0.0.1/admin.html\n" "$INIT_PASS" "$OP_PASS" > /etc/openwifi/initial-admin.txt
+  printf "Admin Login:    admin / %s\nOperator Login: operator / %s\nLogin at: http://10.0.0.1/admin.html\n" "$INIT_PASS" "$OP_PASS" > /etc/openwifi/initial-admin.txt
   chmod 600 /etc/openwifi/initial-admin.txt
 fi
 
