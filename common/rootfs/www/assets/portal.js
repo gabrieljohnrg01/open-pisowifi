@@ -173,7 +173,7 @@
       (d.rates || []).forEach((r) => {
         const tr = document.createElement('tr');
         const hrs = r.minutes >= 60 ? `${(r.minutes / 60).toFixed(r.minutes % 60 ? 1 : 0)} hr` : `${r.minutes} min`;
-        tr.innerHTML = `<td class="rate-php">PHP ${r.pesos}</td><td><span class="cell-icon">${ICON_CLOCK}${hrs}</span></td><td><span class="cell-icon">${ICON_SPEED}${(r.down_kbps / 1024).toFixed(0)} Mbps</span></td>`;
+        tr.innerHTML = `<td class="rate-php">PHP ${r.pesos}</td><td><span class="cell-icon">${ICON_CLOCK}${hrs}</span></td>`;
         tbody.appendChild(tr);
       });
     }
