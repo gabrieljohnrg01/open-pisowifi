@@ -23,17 +23,21 @@
           <circle cx="24" cy="40" r="3.2" fill="url(#wfa)"/>
         </svg>
         <div class="brand-text">
-          <h1>OpenPisoWiFi <span class="accent-italic">Admin</span></h1>
+          <h1>OpenPisoWiFi <span class="accent-italic" id="roleTitle">Admin</span></h1>
           <p class="brand-sub brand-sub-clean">Manage &bull; Monitor &bull; Control</p>
         </div>
       </div>
-      <a href="/" class="btn btn-portal-link">
-        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
-          <circle cx="12" cy="8" r="4"/>
-          <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-        </svg>
-        Customer Portal &rarr;
-      </a>
+      <div class="header-actions">
+        <span id="roleBadge" class="badge badge-on hidden">Admin</span>
+        <button id="btnLogout" class="btn btn-danger btn-sm hidden">Logout</button>
+        <a href="/" class="btn btn-portal-link">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+          </svg>
+          Customer Portal &rarr;
+        </a>
+      </div>
     </header>
 
     <section id="loginCard" class="card" style="max-width:460px;margin:40px auto;">
@@ -46,8 +50,8 @@
             </svg>
           </div>
           <div>
-            <h2>Operator Login</h2>
-            <p class="card-sub">Enter your router admin password</p>
+            <h2>Admin / Operator Login</h2>
+            <p class="card-sub">Enter your Admin or Operator password</p>
           </div>
         </div>
       </div>
@@ -75,11 +79,28 @@
             </svg>
           </div>
           <div class="stat-body">
-            <div class="stat-label">24h Sales</div>
-            <div class="stat-val" id="sales24h">PHP 0</div>
+            <div class="stat-label">24h Earnings</div>
+            <div class="stat-val" id="earn24h">PHP 0</div>
             <div class="stat-sub">&uarr; last 24h</div>
           </div>
           <svg class="stat-wave" viewBox="0 0 90 42" fill="none"><path d="M0 36 Q20 28 35 32 T65 18 T90 8" stroke="#38bdf8" stroke-width="2.5"/></svg>
+        </div>
+
+        <div class="stat-card stat-indigo">
+          <div class="stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          </div>
+          <div class="stat-body">
+            <div class="stat-label">Monthly Earnings</div>
+            <div class="stat-val" id="earnMonth">PHP 0</div>
+            <div class="stat-sub">&uarr; this month</div>
+          </div>
+          <svg class="stat-wave" viewBox="0 0 90 42" fill="none"><path d="M0 34 Q24 24 44 28 T72 14 T90 6" stroke="#e879f9" stroke-width="2.5"/></svg>
         </div>
 
         <div class="stat-card stat-purple">
@@ -91,8 +112,8 @@
             </svg>
           </div>
           <div class="stat-body">
-            <div class="stat-label">Total Sales</div>
-            <div class="stat-val" id="salesTotal">PHP 0</div>
+            <div class="stat-label">Total Earnings</div>
+            <div class="stat-val" id="earnTotal">PHP 0</div>
             <div class="stat-sub">&uarr; lifetime</div>
           </div>
           <svg class="stat-wave" viewBox="0 0 90 42" fill="none"><path d="M0 35 Q25 30 42 26 T70 16 T90 6" stroke="#a78bfa" stroke-width="2.5"/></svg>
@@ -133,7 +154,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
             <div class="card-icon cyan">
@@ -196,7 +217,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
             <div class="card-icon blue">
@@ -354,7 +375,45 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" data-admin-only="1">
+        <div class="card-head">
+          <div class="card-title-wrap">
+            <div class="card-icon purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
+                <rect x="3" y="11" width="18" height="11" rx="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </div>
+            <div>
+              <h2>Account Passwords</h2>
+              <p class="card-sub">Change Admin password or Operator password (Operator can view earnings, edit rates &amp; vouchers)</p>
+            </div>
+          </div>
+        </div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <input id="newAdminPw" type="password" placeholder="New Admin Password (min 4 chars)">
+          </div>
+          <button id="btnSaveAdminPw" class="btn btn-primary btn-rect btn-mob-full">Update Admin Password</button>
+        </div>
+        <div class="form-row">
+          <div class="input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+            </svg>
+            <input id="newOpPw" type="password" placeholder="New Operator Password (min 4 chars)">
+          </div>
+          <button id="btnSaveOpPw" class="btn btn-purple btn-rect btn-mob-full">Update Operator Password</button>
+        </div>
+        <p id="pwMsg" class="msg"></p>
+      </section>
+
+      <section class="card" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
             <div class="card-icon cyan">

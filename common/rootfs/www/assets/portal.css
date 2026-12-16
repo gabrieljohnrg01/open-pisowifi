@@ -670,9 +670,19 @@ html, body {
 /* Admin KPI Cards */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
   margin-bottom: 16px;
+}
+.stat-indigo {
+  background: linear-gradient(135deg, rgba(192, 38, 211, 0.45), rgba(30, 16, 58, 0.88));
+  border-color: rgba(232, 121, 249, 0.45);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .stat-card {
   position: relative;
@@ -792,6 +802,9 @@ html, body {
 .rates-form .input-wrap { min-width: 0; }
 
 /* Responsive */
+@media (max-width: 960px) {
+  .stats-grid { grid-template-columns: repeat(3, 1fr); }
+}
 @media (max-width: 820px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .rates-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -801,7 +814,8 @@ html, body {
   .container { padding: 14px 12px 28px; }
   .card { padding: 15px 14px; border-radius: 15px; }
   .card-head { flex-wrap: wrap; gap: 8px; }
-  .header .btn-portal-link { width: 100%; justify-content: center; }
+  .header-actions { width: 100%; justify-content: space-between; }
+  .header .btn-portal-link { flex: 1; justify-content: center; }
   .form-row { flex-direction: column; align-items: stretch; }
   .form-row .input-wrap, .input-sm, .file-picker { width: 100%; max-width: none; min-width: 0; }
   .rates-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }

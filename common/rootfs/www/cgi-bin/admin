@@ -23,13 +23,23 @@ qparam() {
     echo "$QUERY_STRING" | tr '&' '\n' | awk -F= -v k="$1" '$1==k {print $2; exit}'
 }
 
-# Verify Bearer password
-EXPECTED="$(cfg_get '@.admin_password' '')"
+# Verify Bearer password -> determine role (admin or operator)
+ADMIN_PASS="$(cfg_get '@.admin_password' '')"
+OP_PASS="$(cfg_get '@.operator_password' '')"
 AUTH_HDR="${HTTP_AUTHORIZATION:-}"
 PROVIDED="${AUTH_HDR#Bearer }"
-if [ -z "$EXPECTED" ] || [ "$PROVIDED" != "$EXPECTED" ]; then
-    json_reply "401 Unauthorized" '{"error":"Invalid admin password"}'
+ROLE=""
+if [ -n "$ADMIN_PASS" ] && [ "$PROVIDED" = "$ADMIN_PASS" ]; then
+    ROLE="admin"
+elif [ -n "$OP_PASS" ] && [ "$PROVIDED" = "$OP_PASS" ]; then
+    ROLE="operator"
+else
+    json_reply "401 Unauthorized" '{"error":"Invalid password"}'
 fi
+
+require_admin() {
+    [ "$ROLE" = "admin" ] || json_reply "403 Forbidden" '{"error":"Admin access required"}'
+}
 
 ACTION="$(qparam action)"
 BODY=""
@@ -68,11 +78,13 @@ case "$ACTION" in
     done
     _vch_json="${_vch_json}]"
 
-    # Sales totals (all-time and last 24h)
+    # Earnings totals (all-time, current calendar month, and last 24h)
     _now="$(now_ts)"
     _day_ago=$((_now - 86400))
-    _sales_total="$(awk -F, 'NR>1 {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
-    _sales_24h="$(awk -F, -v t="$_day_ago" 'NR>1 && $1>=t {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
+    _month_start="$(date -d "$(date +%Y-%m-01) 00:00:00" +%s 2>/dev/null || echo $((_now - 2592000)))"
+    _earn_total="$(awk -F, 'NR>1 {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
+    _earn_month="$(awk -F, -v t="$_month_start" 'NR>1 && $1>=t {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
+    _earn_24h="$(awk -F, -v t="$_day_ago" 'NR>1 && $1>=t {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
     _tx_count="$(awk 'END {print (NR>1?NR-1:0)}' "$SALES_LOG" 2>/dev/null)"
 
     _at="$(cfg_get '@.anti_tether' 'true')"
@@ -80,10 +92,11 @@ case "$ACTION" in
     _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
     _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
 
-    json_reply "200 OK" "{\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"sales\":{\"total_pesos\":${_sales_total},\"last_24h_pesos\":${_sales_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"role\":\"${ROLE}\",\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
+    require_admin
     _mac="$(echo "$BODY" | jsonfilter -e '@.mac' 2>/dev/null | tr 'A-F' 'a-f' | tr -cd '0-9a-f:')"
     _ip="$(echo "$BODY" | jsonfilter -e '@.ip' 2>/dev/null | tr -cd '0-9.')"
     _min="$(echo "$BODY" | jsonfilter -e '@.minutes' 2>/dev/null | tr -cd '0-9')"
@@ -102,6 +115,7 @@ case "$ACTION" in
     ;;
 
   kick)
+    require_admin
     _mac="$(echo "$BODY" | jsonfilter -e '@.mac' 2>/dev/null | tr 'A-F' 'a-f' | tr -cd '0-9a-f:')"
     [ ${#_mac} -eq 17 ] || json_reply "400 Bad Request" '{"error":"Valid mac required"}'
     _sf="$(session_file "$_mac")"
@@ -159,6 +173,7 @@ case "$ACTION" in
     ;;
 
   toggle-antitether)
+    require_admin
     _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
     [ "$_en" = "true" ] || _en="false"
     sed -i "s/\"anti_tether\": *[a-z]*/\"anti_tether\": ${_en}/" "$CONFIG_FILE"
@@ -167,6 +182,7 @@ case "$ACTION" in
     ;;
 
   toggle-shield)
+    require_admin
     _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
     [ "$_en" = "true" ] || _en="false"
     sed -i "s/\"adult_shield\": *[a-z]*/\"adult_shield\": ${_en}/" "$CONFIG_FILE"
@@ -174,13 +190,34 @@ case "$ACTION" in
     json_reply "200 OK" "{\"ok\":true,\"adult_shield\":${_en}}"
     ;;
 
+  password-save)
+    require_admin
+    _target="$(echo "$BODY" | jsonfilter -e '@.target' 2>/dev/null)"
+    _newpw="$(echo "$BODY" | jsonfilter -e '@.new_password' 2>/dev/null | tr -cd 'A-Za-z0-9_@.!#$%^&*-')"
+    [ ${#_newpw} -ge 4 ] || json_reply "400 Bad Request" '{"error":"Password must be at least 4 characters"}'
+    case "$_target" in
+      admin) _key="admin_password" ;;
+      operator) _key="operator_password" ;;
+      *) json_reply "400 Bad Request" '{"error":"Invalid account target"}' ;;
+    esac
+    if grep -q "\"${_key}\"" "$CONFIG_FILE"; then
+        sed -i "s/\"${_key}\": *\"[^\"]*\"/\"${_key}\": \"${_newpw}\"/" "$CONFIG_FILE"
+    else
+        sed -i "s/\"admin_password\": *\"[^\"]*\"/&,\n  \"${_key}\": \"${_newpw}\"/" "$CONFIG_FILE"
+    fi
+    chmod 600 "$CONFIG_FILE"
+    json_reply "200 OK" "{\"ok\":true,\"target\":\"${_target}\"}"
+    ;;
+
   vlan-add)
+    require_admin
     _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
     vlan_add "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to add VLAN"}'
     json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
     ;;
 
   vlan-remove)
+    require_admin
     _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
     vlan_remove "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to remove VLAN"}'
     json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"

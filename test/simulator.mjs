@@ -18,6 +18,7 @@ const PORT = Number(process.env.PORT || 8080);
 const state = {
   title: 'OpenPisoWiFi (Simulator)',
   admin_password: 'admin',
+  operator_password: 'operator',
   anti_tether: true,
   adult_shield: false,
   rates: [
@@ -223,29 +224,45 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 400, { error: 'Unknown action' });
   }
 
-  // Admin API
+  // Admin / Operator API
   if (p === '/cgi-bin/admin') {
     const auth = req.headers.authorization || '';
-    if (auth !== `Bearer ${state.admin_password}`) return sendJson(res, 401, { error: 'Invalid admin password (simulator password is: admin)' });
+    let role = '';
+    if (auth === `Bearer ${state.admin_password}`) role = 'admin';
+    else if (auth === `Bearer ${state.operator_password}`) role = 'operator';
+    else return sendJson(res, 401, { error: 'Invalid password (simulator: admin or operator)' });
+
     const body = req.method === 'POST' ? await readJson(req) : {};
+    const needAdmin = () => {
+      if (role !== 'admin') { sendJson(res, 403, { error: 'Admin access required' }); return false; }
+      return true;
+    };
 
     if (action === 'overview' || !action) {
+      const now = nowSec();
+      const d = new Date();
+      const monthStart = Math.floor(new Date(d.getFullYear(), d.getMonth(), 1).getTime() / 1000);
       const total = state.sales.reduce((a, b) => a + b.pesos, 0);
+      const monthly = state.sales.filter((x) => x.ts >= monthStart).reduce((a, b) => a + b.pesos, 0);
+      const day24 = state.sales.filter((x) => x.ts >= now - 86400).reduce((a, b) => a + b.pesos, 0);
       return sendJson(res, 200, {
+        role,
         title: state.title,
         anti_tether: state.anti_tether,
         adult_shield: state.adult_shield,
-        sales: { total_pesos: total, last_24h_pesos: total, transactions: state.sales.length },
+        earnings: { total_pesos: total, monthly_pesos: monthly, last_24h_pesos: day24, transactions: state.sales.length },
         sessions: [...state.sessions.values()].map((s) => ({ ...s, remaining_sec: remainingOf(s) })),
         vouchers: [...state.vouchers.values()],
         rates: state.rates,
       });
     }
     if (action === 'grant') {
+      if (!needAdmin()) return;
       grantTime(body.mac || DEMO_MAC, body.ip || DEMO_IP, Number(body.minutes || 60), 10240, 5120);
       return sendJson(res, 200, { ok: true });
     }
     if (action === 'kick') {
+      if (!needAdmin()) return;
       state.sessions.delete(body.mac);
       return sendJson(res, 200, { ok: true });
     }
@@ -263,11 +280,22 @@ const server = http.createServer(async (req, res) => {
       state.rates = body.rates;
       return sendJson(res, 200, { ok: true });
     }
+    if (action === 'password-save') {
+      if (!needAdmin()) return;
+      const pw = String(body.new_password || '').trim();
+      if (pw.length < 4) return sendJson(res, 400, { error: 'Password must be at least 4 characters' });
+      if (body.target === 'admin') state.admin_password = pw;
+      else if (body.target === 'operator') state.operator_password = pw;
+      else return sendJson(res, 400, { error: 'Invalid target' });
+      return sendJson(res, 200, { ok: true, target: body.target });
+    }
     if (action === 'toggle-antitether') {
+      if (!needAdmin()) return;
       state.anti_tether = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, anti_tether: state.anti_tether });
     }
     if (action === 'toggle-shield') {
+      if (!needAdmin()) return;
       state.adult_shield = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, adult_shield: state.adult_shield });
     }

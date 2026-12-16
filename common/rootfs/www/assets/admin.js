@@ -38,12 +38,24 @@
   async function loadDashboard() {
     try {
       const d = await adminApi('overview');
+      const isAdmin = (d.role || 'admin') === 'admin';
       $('loginCard').classList.add('hidden');
       $('dash').classList.remove('hidden');
 
-      $('sales24h').textContent = `PHP ${d.sales.last_24h_pesos}`;
-      $('salesTotal').textContent = `PHP ${d.sales.total_pesos}`;
-      $('txCount').textContent = d.sales.transactions;
+      $('roleTitle').textContent = isAdmin ? 'Admin' : 'Operator';
+      $('roleBadge').textContent = isAdmin ? 'Admin' : 'Operator';
+      $('roleBadge').className = isAdmin ? 'badge badge-on' : 'badge badge-pause';
+      $('btnLogout').classList.remove('hidden');
+
+      document.querySelectorAll('[data-admin-only]').forEach((el) => {
+        el.classList.toggle('hidden', !isAdmin);
+      });
+
+      const earn = d.earnings || d.sales || {};
+      $('earn24h').textContent = `PHP ${earn.last_24h_pesos || 0}`;
+      $('earnMonth').textContent = `PHP ${earn.monthly_pesos || 0}`;
+      $('earnTotal').textContent = `PHP ${earn.total_pesos || 0}`;
+      $('txCount').textContent = earn.transactions || 0;
 
       const active = d.sessions.filter((s) => s.state === 'active').length;
       $('activeCount').textContent = active;
@@ -61,7 +73,10 @@
           const tr = document.createElement('tr');
           const bClass = s.state === 'active' ? 'badge-on' : 'badge-pause';
           const bLabel = s.state === 'active' ? 'Active' : 'Paused';
-          tr.innerHTML = `<td>${s.mac}</td><td>${s.ip || '-'}</td><td><span class="badge ${bClass}" style="padding:3px 10px;font-size:0.76rem">${bLabel}</span></td><td><span class="cell-icon">${ICON_CLOCK}${fmtMin(s.remaining_sec)}</span></td><td><span class="cell-icon">${ICON_BARS}${fmtBytes(s.bytes_used)}</span></td><td><button class="btn btn-danger btn-sm" data-kick="${s.mac}">&times; Kick</button></td>`;
+          const actCell = isAdmin
+            ? `<button class="btn btn-danger btn-sm" data-kick="${s.mac}">&times; Kick</button>`
+            : '<span style="color:#64748b;font-size:0.78rem;">View only</span>';
+          tr.innerHTML = `<td>${s.mac}</td><td>${s.ip || '-'}</td><td><span class="badge ${bClass}" style="padding:3px 10px;font-size:0.76rem">${bLabel}</span></td><td><span class="cell-icon">${ICON_CLOCK}${fmtMin(s.remaining_sec)}</span></td><td><span class="cell-icon">${ICON_BARS}${fmtBytes(s.bytes_used)}</span></td><td>${actCell}</td>`;
           sb.appendChild(tr);
         });
       }
@@ -109,6 +124,44 @@
     sessionStorage.setItem('openwifi_admin', token);
     loadDashboard();
   });
+
+  $('btnLogout').addEventListener('click', () => {
+    token = '';
+    sessionStorage.removeItem('openwifi_admin');
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    $('adminPass').value = '';
+    $('loginMsg').textContent = '';
+    $('roleBadge').classList.add('hidden');
+    $('btnLogout').classList.add('hidden');
+    $('dash').classList.add('hidden');
+    $('loginCard').classList.remove('hidden');
+  });
+
+  async function savePassword(target, inputId) {
+    const pw = $(inputId).value.trim();
+    const msg = $('pwMsg');
+    if (pw.length < 4) {
+      msg.className = 'msg err';
+      msg.textContent = 'Password must be at least 4 characters.';
+      return;
+    }
+    try {
+      await adminApi('password-save', 'POST', { target, new_password: pw });
+      $(inputId).value = '';
+      if (target === 'admin') {
+        token = pw;
+        sessionStorage.setItem('openwifi_admin', pw);
+      }
+      msg.className = 'msg';
+      msg.textContent = `✓ ${target === 'admin' ? 'Admin' : 'Operator'} password updated!`;
+    } catch (e) {
+      msg.className = 'msg err';
+      msg.textContent = e.message;
+    }
+  }
+
+  $('btnSaveAdminPw').addEventListener('click', () => savePassword('admin', 'newAdminPw'));
+  $('btnSaveOpPw').addEventListener('click', () => savePassword('operator', 'newOpPw'));
 
   $('adminPass').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('btnLogin').click();
