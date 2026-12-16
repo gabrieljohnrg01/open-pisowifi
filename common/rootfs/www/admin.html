@@ -400,33 +400,56 @@
         <div class="toggle-row" style="margin-bottom:14px;">
           <label class="toggle-item">
             <input type="checkbox" id="chkPowercut" checked>
-            Coin-Slot Powercut (Cut 12V when idle)
+            Coin-Slot Powercut (Keep coin slot OFF when idle)
           </label>
           <span class="toggle-divider"></span>
           <label class="toggle-item">
             <input type="checkbox" id="chkRelayHigh" checked>
-            Relay Active-HIGH (uncheck for Active-LOW relay modules)
+            Relay Active-HIGH (uncheck if relay works backwards)
           </label>
         </div>
-        <div class="form-row">
-          <div class="input-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="5" y="5" width="14" height="14" rx="2"/>
-            </svg>
-            <input id="gpioChip" type="text" value="gpiochip0" placeholder="GPIO Chip">
+        <div class="form-row" style="align-items:flex-end;">
+          <input id="gpioChip" type="hidden" value="gpiochip0">
+          <div class="field-col">
+            <label class="field-label" for="gpioPulse">Coin Pulse Pin (White/Grey wire)</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+              <select id="gpioPulse">
+                <option value="12" selected>Pin 3 (PA12) — Default</option>
+                <option value="11">Pin 5 (PA11)</option>
+                <option value="6">Pin 7 (PA6)</option>
+                <option value="1">Pin 11 (PA1)</option>
+                <option value="110">Pin 12 (PD14)</option>
+                <option value="0">Pin 13 (PA0)</option>
+                <option value="3">Pin 15 (PA3)</option>
+                <option value="68">Pin 16 (PC4)</option>
+                <option value="71">Pin 18 (PC7)</option>
+                <option value="2">Pin 22 (PA2)</option>
+              </select>
+            </div>
           </div>
-          <div class="input-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-            </svg>
-            <input id="gpioPulse" type="number" min="0" value="12" placeholder="Coin Pulse Line">
-          </div>
-          <div class="input-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
-              <line x1="12" y1="2" x2="12" y2="12"/>
-            </svg>
-            <input id="gpioRelay" type="number" min="0" value="11" placeholder="Relay Line">
+          <div class="field-col">
+            <label class="field-label" for="gpioRelay">Relay Powercut Pin (Relay IN wire)</label>
+            <div class="input-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+                <line x1="12" y1="2" x2="12" y2="12"/>
+              </svg>
+              <select id="gpioRelay">
+                <option value="12">Pin 3 (PA12)</option>
+                <option value="11" selected>Pin 5 (PA11) — Default</option>
+                <option value="6">Pin 7 (PA6)</option>
+                <option value="1">Pin 11 (PA1)</option>
+                <option value="110">Pin 12 (PD14)</option>
+                <option value="0">Pin 13 (PA0)</option>
+                <option value="3">Pin 15 (PA3)</option>
+                <option value="68">Pin 16 (PC4)</option>
+                <option value="71">Pin 18 (PC7)</option>
+                <option value="2">Pin 22 (PA2)</option>
+              </select>
+            </div>
           </div>
           <button id="btnSaveGpio" class="btn btn-primary btn-rect btn-mob-full">Save &amp; Apply</button>
         </div>

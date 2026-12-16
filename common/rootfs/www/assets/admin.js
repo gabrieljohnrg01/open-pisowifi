@@ -214,8 +214,10 @@
     }
     try {
       await adminApi('gpio-save', 'POST', { chip, pulse_pin, relay_pin, powercut, relay_active_high });
+      const pLabel = $('gpioPulse').selectedOptions[0]?.text || pulse_pin;
+      const rLabel = $('gpioRelay').selectedOptions[0]?.text || relay_pin;
       msg.className = 'msg';
-      msg.textContent = `✓ Saved (${chip}: pulse=${pulse_pin}, relay=${relay_pin}, powercut=${powercut ? 'ON' : 'OFF'}).`;
+      msg.textContent = `✓ Saved! Coin Pulse: ${pLabel} | Relay: ${rLabel} | Powercut: ${powercut ? 'ON' : 'OFF'}`;
       loadDashboard();
     } catch (e) {
       msg.className = 'msg err';

@@ -462,7 +462,7 @@ html, body {
   color: #60a5fa;
   pointer-events: none;
 }
-.input-wrap input {
+.input-wrap input, .input-wrap select {
   width: 100%;
   padding: 11px 12px 11px 38px;
   border-radius: 12px;
@@ -473,9 +473,26 @@ html, body {
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.input-wrap input:focus {
+.input-wrap select option {
+  background: #0b122b;
+  color: #f8fafc;
+}
+.input-wrap input:focus, .input-wrap select:focus {
   border-color: var(--cyan);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+.field-col {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.field-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #93c5fd;
+  padding-left: 4px;
 }
 
 /* Custom File Picker */
