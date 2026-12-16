@@ -1,0 +1,23 @@
+#!/bin/sh
+# First-boot network setup for OpenPisoWiFi on Orange Pi (OpenWrt 24.10)
+# Standard Orange Pi Piso WiFi wiring:
+#   eth0 (onboard Ethernet) -> LAN (10.0.0.1/24) connected to Wi-Fi AP / switch
+#   eth1 (USB-to-LAN dongle) -> WAN (DHCP) connected to ISP modem
+# IPv6 is disabled on LAN so OS captive-portal probes stay on IPv4.
+
+set -e
+
+uci set network.lan.ipaddr='10.0.0.1'
+uci set network.lan.netmask='255.255.255.0'
+uci -q delete network.lan.ip6assign || true
+uci -q delete network.globals.ula_prefix || true
+
+# Configure USB-to-LAN (eth1) as WAN if not already defined
+if ! uci -q get network.wan >/dev/null 2>&1; then
+    uci set network.wan=interface
+fi
+uci set network.wan.device='eth1'
+uci set network.wan.proto='dhcp'
+uci commit network
+
+exit 0

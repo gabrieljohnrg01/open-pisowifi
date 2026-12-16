@@ -1,0 +1,52 @@
+#!/bin/sh
+# Operator Firmware Update / Rollback CGI (/cgi-bin/flash?keep=0|1)
+# Protected by Bearer admin_password. Validates image with `sysupgrade -T`
+# before spawning a detached `sysupgrade` so the HTTP reply completes cleanly.
+
+. /usr/lib/openwifi/store.sh
+
+json_reply() {
+    printf "Status: %s\r\n" "${1:-200 OK}"
+    printf "Content-Type: application/json\r\n"
+    printf "Cache-Control: no-store\r\n\r\n"
+    printf "%s\n" "$2"
+    exit 0
+}
+
+EXPECTED="$(cfg_get '@.admin_password' '')"
+AUTH_HDR="${HTTP_AUTHORIZATION:-}"
+PROVIDED="${AUTH_HDR#Bearer }"
+if [ -z "$EXPECTED" ] || [ "$PROVIDED" != "$EXPECTED" ]; then
+    json_reply "401 Unauthorized" '{"error":"Invalid admin password"}'
+fi
+
+[ "$REQUEST_METHOD" = "POST" ] || json_reply "405 Method Not Allowed" '{"error":"POST required"}'
+[ "${CONTENT_LENGTH:-0}" -gt 1048576 ] || json_reply "400 Bad Request" '{"error":"Firmware file too small"}'
+
+TMP_FW="/tmp/openwifi-upload.bin"
+rm -f "$TMP_FW"
+
+# Stream raw POST body to /tmp (RAM)
+dd bs=65536 count=$(( (CONTENT_LENGTH + 65535) / 65536 )) 2>/dev/null | head -c "$CONTENT_LENGTH" > "$TMP_FW"
+
+if [ ! -s "$TMP_FW" ]; then
+    rm -f "$TMP_FW"
+    json_reply "400 Bad Request" '{"error":"Empty upload"}'
+fi
+
+# Validate firmware image before flashing
+ERR="$(sysupgrade -T "$TMP_FW" 2>&1)"
+if [ $? -ne 0 ]; then
+    rm -f "$TMP_FW"
+    SAFE_ERR="$(echo "$ERR" | tr '\n"' '  ' | cut -c1-200)"
+    json_reply "400 Bad Request" "{\"error\":\"Invalid firmware image: ${SAFE_ERR}\"}"
+fi
+
+KEEP="$(echo "$QUERY_STRING" | tr '&' '\n' | awk -F= '$1=="keep" {print $2; exit}')"
+FLAGS="-n"
+[ "$KEEP" = "1" ] && FLAGS=""
+
+# Launch sysupgrade detached after a 2-second delay so the browser gets the 200 OK
+( sleep 2; sysupgrade $FLAGS "$TMP_FW" ) >/dev/null 2>&1 &
+
+json_reply "200 OK" '{"ok":true,"message":"Firmware verified. Flashing now — do not unplug power for 2 minutes."}'

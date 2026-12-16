@@ -1,0 +1,192 @@
+#!/bin/sh
+# Operator Admin JSON API (/cgi-bin/admin?action=...)
+# Protected by Bearer token (admin_password from /etc/openwifi/config.json).
+# Actions: overview, grant, kick, voucher-create, voucher-delete, settings, vlan-add, vlan-remove
+
+. /usr/lib/openwifi/store.sh
+. /usr/lib/openwifi/firewall.sh
+. /usr/lib/openwifi/shaping.sh
+. /usr/lib/openwifi/watchdog.sh
+. /usr/lib/openwifi/vlan.sh
+
+store_init
+
+json_reply() {
+    printf "Status: %s\r\n" "${1:-200 OK}"
+    printf "Content-Type: application/json\r\n"
+    printf "Cache-Control: no-store\r\n\r\n"
+    printf "%s\n" "$2"
+    exit 0
+}
+
+qparam() {
+    echo "$QUERY_STRING" | tr '&' '\n' | awk -F= -v k="$1" '$1==k {print $2; exit}'
+}
+
+# Verify Bearer password
+EXPECTED="$(cfg_get '@.admin_password' '')"
+AUTH_HDR="${HTTP_AUTHORIZATION:-}"
+PROVIDED="${AUTH_HDR#Bearer }"
+if [ -z "$EXPECTED" ] || [ "$PROVIDED" != "$EXPECTED" ]; then
+    json_reply "401 Unauthorized" '{"error":"Invalid admin password"}'
+fi
+
+ACTION="$(qparam action)"
+BODY=""
+if [ "$REQUEST_METHOD" = "POST" ] && [ "${CONTENT_LENGTH:-0}" -gt 0 ]; then
+    BODY="$(dd bs=1 count="$CONTENT_LENGTH" 2>/dev/null)"
+fi
+
+case "$ACTION" in
+  overview|"")
+    # Build sessions JSON array
+    _sess_json="["
+    _first=1
+    for _sf in "${SESSIONS_DIR}"/*.sess; do
+        [ -f "$_sf" ] || continue
+        # shellcheck disable=SC1090
+        . "$_sf"
+        _rem="$(session_remaining)"
+        _live="$(fw_mac_bytes "$MAC")"
+        _used=$(( ${BYTES_USED:-0} + ${_live:-0} ))
+        [ "$_first" -eq 0 ] && _sess_json="${_sess_json},"
+        _first=0
+        _sess_json="${_sess_json}{\"mac\":\"${MAC}\",\"ip\":\"${IP}\",\"state\":\"${STATE}\",\"remaining_sec\":${_rem},\"down_kbps\":${DOWN_KBPS},\"up_kbps\":${UP_KBPS},\"bytes_used\":${_used}}"
+    done
+    _sess_json="${_sess_json}]"
+
+    # Build vouchers JSON array
+    _vch_json="["
+    _first=1
+    for _vf in "${VOUCHERS_DIR}"/*.vch; do
+        [ -f "$_vf" ] || continue
+        # shellcheck disable=SC1090
+        . "$_vf"
+        [ "$_first" -eq 0 ] && _vch_json="${_vch_json},"
+        _first=0
+        _vch_json="${_vch_json}{\"code\":\"${V_CODE}\",\"minutes\":${V_MINUTES},\"pesos\":${V_PESOS},\"down_kbps\":${V_DOWN_KBPS},\"up_kbps\":${V_UP_KBPS}}"
+    done
+    _vch_json="${_vch_json}]"
+
+    # Sales totals (all-time and last 24h)
+    _now="$(now_ts)"
+    _day_ago=$((_now - 86400))
+    _sales_total="$(awk -F, 'NR>1 {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
+    _sales_24h="$(awk -F, -v t="$_day_ago" 'NR>1 && $1>=t {s+=$4} END {print s+0}' "$SALES_LOG" 2>/dev/null)"
+    _tx_count="$(awk 'END {print (NR>1?NR-1:0)}' "$SALES_LOG" 2>/dev/null)"
+
+    _at="$(cfg_get '@.anti_tether' 'true')"
+    _sh="$(cfg_get '@.adult_shield' 'false')"
+    _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
+    _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
+
+    json_reply "200 OK" "{\"title\":\"${_title}\",\"anti_tether\":${_at},\"adult_shield\":${_sh},\"sales\":{\"total_pesos\":${_sales_total},\"last_24h_pesos\":${_sales_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    ;;
+
+  grant)
+    _mac="$(echo "$BODY" | jsonfilter -e '@.mac' 2>/dev/null | tr 'A-F' 'a-f' | tr -cd '0-9a-f:')"
+    _ip="$(echo "$BODY" | jsonfilter -e '@.ip' 2>/dev/null | tr -cd '0-9.')"
+    _min="$(echo "$BODY" | jsonfilter -e '@.minutes' 2>/dev/null | tr -cd '0-9')"
+    _down="$(echo "$BODY" | jsonfilter -e '@.down_kbps' 2>/dev/null | tr -cd '0-9')"
+    _up="$(echo "$BODY" | jsonfilter -e '@.up_kbps' 2>/dev/null | tr -cd '0-9')"
+    [ ${#_mac} -eq 17 ] && [ "${_min:-0}" -gt 0 ] || json_reply "400 Bad Request" '{"error":"Valid mac and minutes required"}'
+    _down="${_down:-$(cfg_get '@.default_down_kbps' 10240)}"
+    _up="${_up:-$(cfg_get '@.default_up_kbps' 5120)}"
+    _sec=$((_min * 60))
+    _exp=$(( $(now_ts) + _sec ))
+    session_write "$_mac" "$_ip" "active" "$_exp" "$_sec" "$_down" "$_up" 0 0
+    fw_allow_mac "$_mac" "$_sec"
+    [ -n "$_ip" ] && shaping_set_client "$_ip" "$_down" "$_up"
+    sales_record "$_mac" "admin" 0 "$_min" "manual-grant"
+    json_reply "200 OK" '{"ok":true}'
+    ;;
+
+  kick)
+    _mac="$(echo "$BODY" | jsonfilter -e '@.mac' 2>/dev/null | tr 'A-F' 'a-f' | tr -cd '0-9a-f:')"
+    [ ${#_mac} -eq 17 ] || json_reply "400 Bad Request" '{"error":"Valid mac required"}'
+    _sf="$(session_file "$_mac")"
+    _ip=""
+    if [ -f "$_sf" ]; then
+        # shellcheck disable=SC1090
+        . "$_sf"
+        _ip="$IP"
+    fi
+    fw_block_mac "$_mac" "$_ip"
+    [ -n "$_ip" ] && shaping_clear_client "$_ip"
+    session_delete "$_mac"
+    json_reply "200 OK" '{"ok":true}'
+    ;;
+
+  voucher-create)
+    _min="$(echo "$BODY" | jsonfilter -e '@.minutes' 2>/dev/null | tr -cd '0-9')"
+    _pesos="$(echo "$BODY" | jsonfilter -e '@.pesos' 2>/dev/null | tr -cd '0-9')"
+    _down="$(echo "$BODY" | jsonfilter -e '@.down_kbps' 2>/dev/null | tr -cd '0-9')"
+    _up="$(echo "$BODY" | jsonfilter -e '@.up_kbps' 2>/dev/null | tr -cd '0-9')"
+    _mb="$(echo "$BODY" | jsonfilter -e '@.data_mb' 2>/dev/null | tr -cd '0-9')"
+    [ "${_min:-0}" -gt 0 ] || json_reply "400 Bad Request" '{"error":"minutes required"}'
+    _code="WIFI-$(head -c 3 /dev/urandom | hexdump -ve '1/1 "%02X"')"
+    voucher_create "$_code" "$_min" "${_down:-10240}" "${_up:-5120}" "${_mb:-0}" "${_pesos:-0}"
+    json_reply "200 OK" "{\"ok\":true,\"code\":\"${_code}\"}"
+    ;;
+
+  voucher-delete)
+    _code="$(echo "$BODY" | jsonfilter -e '@.code' 2>/dev/null | tr 'a-z' 'A-Z' | tr -cd 'A-Z0-9-')"
+    rm -f "${VOUCHERS_DIR}/${_code}.vch"
+    json_reply "200 OK" '{"ok":true}'
+    ;;
+
+  rates-save)
+    # Validate rates array via jsonfilter and rebuild config.json atomically
+    _rates_json="$(echo "$BODY" | jsonfilter -e '@.rates' 2>/dev/null)"
+    [ -n "$_rates_json" ] || json_reply "400 Bad Request" '{"error":"Valid rates array required"}'
+    _tmp="${CONFIG_FILE}.tmp.$$"
+    awk -v new_rates="$_rates_json" '
+      BEGIN { in_rates = 0 }
+      /"rates"[ \t]*:/ {
+        print "  \"rates\": " new_rates
+        in_rates = 1
+        if ($0 ~ /\]/) in_rates = 0
+        next
+      }
+      in_rates {
+        if ($0 ~ /\]/) in_rates = 0
+        next
+      }
+      { print }
+    ' "$CONFIG_FILE" > "$_tmp" && mv "$_tmp" "$CONFIG_FILE"
+    chmod 600 "$CONFIG_FILE"
+    json_reply "200 OK" '{"ok":true}'
+    ;;
+
+  toggle-antitether)
+    _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
+    [ "$_en" = "true" ] || _en="false"
+    sed -i "s/\"anti_tether\": *[a-z]*/\"anti_tether\": ${_en}/" "$CONFIG_FILE"
+    fw_set_antitether "$_en"
+    json_reply "200 OK" "{\"ok\":true,\"anti_tether\":${_en}}"
+    ;;
+
+  toggle-shield)
+    _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
+    [ "$_en" = "true" ] || _en="false"
+    sed -i "s/\"adult_shield\": *[a-z]*/\"adult_shield\": ${_en}/" "$CONFIG_FILE"
+    shield_apply "$_en"
+    json_reply "200 OK" "{\"ok\":true,\"adult_shield\":${_en}}"
+    ;;
+
+  vlan-add)
+    _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
+    vlan_add "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to add VLAN"}'
+    json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
+    ;;
+
+  vlan-remove)
+    _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
+    vlan_remove "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to remove VLAN"}'
+    json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
+    ;;
+
+  *)
+    json_reply "400 Bad Request" '{"error":"Unknown admin action"}'
+    ;;
+esac

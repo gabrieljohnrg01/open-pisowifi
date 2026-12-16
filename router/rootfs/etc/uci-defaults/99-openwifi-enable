@@ -1,0 +1,5 @@
+#!/bin/sh
+# Enable and start openwifi-agent on first boot (Router Edition).
+/etc/init.d/openwifi-agent enable
+/etc/init.d/openwifi-agent start
+exit 0

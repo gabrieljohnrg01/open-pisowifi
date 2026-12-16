@@ -1,0 +1,112 @@
+#!/bin/sh
+# First-boot bootstrap for OpenPisoWiFi:
+# - Default open hotspot SSID (OpenPisoWiFi-XXXX)
+# - Authoritative DHCP on 10.0.0.0/24 (IPv4-only)
+# - uhttpd main portal (port 80) + isolated coinbox listener (10.0.0.1:9000)
+# - firewall4 captive-portal baseline + walled-garden dnsmasq nftset
+# - Default configuration & admin credentials in /etc/openwifi/
+
+set -e
+
+mkdir -p /etc/openwifi/data /var/run/openwifi
+
+# 1. Seed default config if absent
+if [ ! -f /etc/openwifi/config.json ]; then
+  # Generate a random initial admin PIN/password on first boot (printed in /etc/openwifi/initial-admin.txt)
+  INIT_PASS="$(head -c 6 /dev/urandom | hexdump -ve '1/1 "%02x"' | cut -c1-8)"
+  cat > /etc/openwifi/config.json <<EOF
+{
+  "portal_title": "OpenPisoWiFi",
+  "admin_password": "${INIT_PASS}",
+  "anti_tether": true,
+  "adult_shield": false,
+  "default_down_kbps": 10240,
+  "default_up_kbps": 5120,
+  "slot_timeout_sec": 60,
+  "coinbox_secret": "openwifi-local-key",
+  "walled_garden_hosts": [],
+  "rates": [
+    { "pesos": 1,  "minutes": 10,  "down_kbps": 5120,  "up_kbps": 2048, "data_mb": 0 },
+    { "pesos": 5,  "minutes": 60,  "down_kbps": 10240, "up_kbps": 5120, "data_mb": 0 },
+    { "pesos": 10, "minutes": 180, "down_kbps": 15360, "up_kbps": 5120, "data_mb": 0 },
+    { "pesos": 20, "minutes": 480, "down_kbps": 20480, "up_kbps": 10240, "data_mb": 0 }
+  ]
+}
+EOF
+  chmod 600 /etc/openwifi/config.json
+  printf "Initial Admin Password: %s\nLogin at: http://10.0.0.1/admin.html\n" "$INIT_PASS" > /etc/openwifi/initial-admin.txt
+  chmod 600 /etc/openwifi/initial-admin.txt
+fi
+
+# 2. DHCP (authoritative IPv4-only on LAN)
+uci set dhcp.lan.start='10'
+uci set dhcp.lan.limit='240'
+uci set dhcp.lan.leasetime='2h'
+uci set dhcp.lan.force='1'
+uci set dhcp.lan.dhcpv6='disabled'
+uci set dhcp.lan.ra='disabled'
+uci -q delete dhcp.lan.ra_flags || true
+uci commit dhcp
+
+# 3. Wireless default open hotspot (only if radios exist and not yet configured)
+MAC_HEX="$(cat /sys/class/net/br-lan/address 2>/dev/null | tr -d ':' | tr 'a-f' 'A-F' | tail -c 5)"
+[ -n "$MAC_HEX" ] || MAC_HEX="0001"
+BASE_SSID="OpenPisoWiFi-${MAC_HEX}"
+
+for radio in $(uci show wireless 2>/dev/null | awk -F. '/=wifi-device$/ {print $2}' | cut -d= -f1); do
+  uci set "wireless.${radio}.disabled=0"
+  BAND="$(uci -q get "wireless.${radio}.band" || echo '2g')"
+  SSID="$BASE_SSID"
+  [ "$BAND" = "5g" ] && SSID="${BASE_SSID} 5G"
+
+  # Update existing default iface or create one
+  IFACE="$(uci show wireless 2>/dev/null | awk -F. "/\.device='${radio}'/ {print \$2}" | head -n1)"
+  if [ -z "$IFACE" ]; then
+    IFACE="$(uci add wireless wifi-iface)"
+    uci set "wireless.${IFACE}.device=${radio}"
+    uci set "wireless.${IFACE}.network=lan"
+    uci set "wireless.${IFACE}.mode=ap"
+  fi
+  uci set "wireless.${IFACE}.ssid=${SSID}"
+  uci set "wireless.${IFACE}.encryption=none"
+  uci set "wireless.${IFACE}.disabled=0"
+done
+uci commit wireless 2>/dev/null || true
+
+# 4. uhttpd: main portal on port 80
+uci -q delete uhttpd.main.listen_http || true
+uci add_list uhttpd.main.listen_http='0.0.0.0:80'
+uci -q delete uhttpd.main.listen_https || true
+uci set uhttpd.main.home='/www'
+uci set uhttpd.main.cgi_prefix='/cgi-bin'
+uci set uhttpd.main.error_page='/cgi-bin/captive'
+uci set uhttpd.main.rfc1918_filter='0'
+uci set uhttpd.main.max_requests='16'
+uci set uhttpd.main.max_connections='64'
+uci set uhttpd.main.script_timeout='60'
+
+# 5. uhttpd: isolated coinbox listener on 10.0.0.1:9000 (LAN-only, keepalive off for ESP8266)
+uci -q delete uhttpd.coinbox || true
+uci set uhttpd.coinbox=uhttpd
+uci add_list uhttpd.coinbox.listen_http='10.0.0.1:9000'
+uci set uhttpd.coinbox.home='/www/coinbox'
+uci set uhttpd.coinbox.cgi_prefix='/cgi-bin'
+uci set uhttpd.coinbox.error_page='/cgi-bin/coinbox'
+uci set uhttpd.coinbox.rfc1918_filter='0'
+uci set uhttpd.coinbox.http_keepalive='0'
+uci set uhttpd.coinbox.max_requests='32'
+uci set uhttpd.coinbox.max_connections='64'
+uci set uhttpd.coinbox.script_timeout='30'
+uci commit uhttpd
+
+# 6. Firewall: disable blanket lan->wan forward (managed by inet openwifi nftables table)
+for idx in $(uci show firewall 2>/dev/null | awk -F'[][]' '/=forwarding$/ {print $2}'); do
+  SRC="$(uci -q get "firewall.@forwarding[$idx].src")"
+  DST="$(uci -q get "firewall.@forwarding[$idx].dest")"
+  if [ "$SRC" = "lan" ] && [ "$DST" = "wan" ]; then
+    uci set "firewall.@forwarding[$idx].enabled=0"
+  fi
+done
+uci commit firewall
+
+exit 0

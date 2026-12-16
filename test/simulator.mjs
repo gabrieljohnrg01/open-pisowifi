@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+/**
+ * OpenPisoWiFi Local Browser Simulator (No Router or ESP8266 Needed!)
+ * Serves the real rootfs/www/ portals on http://127.0.0.1:8080/
+ * and simulates the OpenWrt CGI APIs + a virtual ESP8266 coinbox.
+ */
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WWW_DIR = path.resolve(__dirname, '../common/rootfs/www');
+const PORT = Number(process.env.PORT || 8080);
+
+// Simulated router state
+const state = {
+  title: 'OpenPisoWiFi (Simulator)',
+  admin_password: 'admin',
+  anti_tether: true,
+  adult_shield: false,
+  rates: [
+    { pesos: 1, minutes: 10, down_kbps: 5120, up_kbps: 2048, data_mb: 0 },
+    { pesos: 5, minutes: 60, down_kbps: 10240, up_kbps: 5120, data_mb: 0 },
+    { pesos: 10, minutes: 180, down_kbps: 15360, up_kbps: 5120, data_mb: 0 },
+    { pesos: 20, minutes: 480, down_kbps: 20480, up_kbps: 10240, data_mb: 0 },
+  ],
+  sessions: new Map(), // mac -> { mac, ip, state, expiresAt, remainingSec, down_kbps, up_kbps, bytes_used }
+  vouchers: new Map([
+    ['WIFI-TEST01', { code: 'WIFI-TEST01', minutes: 60, pesos: 5, down_kbps: 10240, up_kbps: 5120 }],
+  ]),
+  sales: [], // { ts, mac, source, pesos, minutes }
+  slot: { mac: '', pesos: 0, expiresAt: 0 },
+};
+
+const DEMO_MAC = 'aa:bb:cc:11:22:33';
+const DEMO_IP = '10.0.0.42';
+
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+function remainingOf(s) {
+  if (!s) return 0;
+  if (s.state === 'active') return Math.max(0, s.expiresAt - nowSec());
+  if (s.state === 'paused') return s.remainingSec;
+  return 0;
+}
+
+function rateForPesos(pesos) {
+  let best = { minutes: pesos * 10, down_kbps: 10240, up_kbps: 5120 };
+  for (const r of state.rates) {
+    if (pesos >= r.pesos && r.pesos > 0) {
+      const calc = Math.floor((pesos * r.minutes) / r.pesos);
+      if (calc >= best.minutes) best = { minutes: calc, down_kbps: r.down_kbps, up_kbps: r.up_kbps };
+    }
+  }
+  return best;
+}
+
+function grantTime(mac, ip, addMin, down, up) {
+  const cur = state.sessions.get(mac);
+  const rem = remainingOf(cur) + addMin * 60;
+  state.sessions.set(mac, {
+    mac, ip, state: 'active',
+    expiresAt: nowSec() + rem,
+    remainingSec: rem,
+    down_kbps: down, up_kbps: up,
+    bytes_used: cur ? cur.bytes_used : 0,
+  });
+}
+
+function readJson(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => { data += c; });
+    req.on('end', () => {
+      try { resolve(data ? JSON.parse(data) : {}); }
+      catch { resolve({}); }
+    });
+  });
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+};
+
+const COINBOX_SIM_HTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtual ESP8266 Coinbox</title><link rel="stylesheet" href="/assets/portal.css"></head>
+<body><main class="container">
+  <header class="header"><h1>Virtual ESP8266 Coinbox</h1><span id="relay" class="badge badge-off">Relay: OFF</span></header>
+  <section class="card status-card">
+    <p class="hint">1) Open <a href="/" target="_blank" style="color:#60a5fa">Customer Portal</a> in another tab and click <strong>Insert Coin</strong>.<br>
+    2) Watch Relay turn <strong>ON</strong>, then drop virtual coins below:</p>
+    <div class="actions" style="margin-top:14px">
+      <button class="btn btn-primary" onclick="drop(1)">Drop PHP 1</button>
+      <button class="btn btn-success" onclick="drop(5)">Drop PHP 5</button>
+      <button class="btn btn-warn" onclick="drop(10)">Drop PHP 10</button>
+    </div>
+    <p id="log" class="msg"></p>
+  </section>
+  <section class="card">
+    <h2>Quick Links</h2>
+    <p><a href="/" target="_blank" style="color:#60a5fa">Customer Portal (/)</a> &nbsp;|&nbsp;
+       <a href="/admin.html" target="_blank" style="color:#60a5fa">Admin Panel (/admin.html)</a> (password: <code>admin</code>)<br>
+       Sample voucher code: <code>WIFI-TEST01</code> (60 min)</p>
+  </section>
+</main>
+<script>
+async function poll(){
+  const r = await (await fetch('/api/coin-slot/state')).json();
+  const el = document.getElementById('relay');
+  el.textContent = r.open ? 'Relay: ON (' + r.seconds_left + 's)' : 'Relay: OFF';
+  el.className = 'badge ' + (r.open ? 'badge-on' : 'badge-off');
+}
+async function drop(p){
+  const res = await fetch('/api/coin-payment', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pesos:p}) });
+  const d = await res.json();
+  document.getElementById('log').textContent = res.ok ? ('Dropped PHP ' + p + ' (slot total: PHP ' + d.total_pesos + ')') : d.error;
+}
+setInterval(poll, 700); poll();
+</script></body></html>`;
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  const p = url.pathname;
+  const action = url.searchParams.get('action') || '';
+
+  // Virtual ESP8266 Coinbox UI
+  if (p === '/sim-coinbox.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(COINBOX_SIM_HTML);
+  }
+
+  // Coinbox endpoints
+  if (p === '/api/coin-slot/state') {
+    const left = Math.max(0, state.slot.expiresAt - nowSec());
+    const open = Boolean(state.slot.mac && left > 0);
+    return sendJson(res, 200, { open, seconds_left: open ? left : 0, pesos: state.slot.pesos });
+  }
+  if (p === '/api/coin-payment' && req.method === 'POST') {
+    const body = await readJson(req);
+    const left = Math.max(0, state.slot.expiresAt - nowSec());
+    if (!state.slot.mac || left <= 0) return sendJson(res, 409, { error: 'Slot is closed — click Insert Coin in Customer Portal first!' });
+    state.slot.pesos += Number(body.pesos || 0);
+    state.slot.expiresAt = nowSec() + 60;
+    return sendJson(res, 200, { ok: true, total_pesos: state.slot.pesos });
+  }
+
+  // Customer Portal API
+  if (p === '/cgi-bin/api') {
+    const s = state.sessions.get(DEMO_MAC);
+    if (s && s.state === 'active' && remainingOf(s) === 0) state.sessions.delete(DEMO_MAC);
+    if (action === 'status' || !action) {
+      const cur = state.sessions.get(DEMO_MAC);
+      const left = Math.max(0, state.slot.expiresAt - nowSec());
+      const slotOwner = state.slot.mac === DEMO_MAC && (left > 0 || state.slot.pesos > 0) ? 'self' : 'none';
+      return sendJson(res, 200, {
+        title: state.title, mac: DEMO_MAC, ip: DEMO_IP,
+        state: cur ? cur.state : 'disconnected',
+        remaining_sec: remainingOf(cur),
+        down_kbps: cur ? cur.down_kbps : 0,
+        up_kbps: cur ? cur.up_kbps : 0,
+        data_cap_bytes: 0,
+        bytes_used: cur ? cur.bytes_used : 0,
+        slot: { owner: slotOwner, seconds_left: left, pesos: slotOwner === 'self' ? state.slot.pesos : 0 },
+        rates: state.rates,
+      });
+    }
+    if (action === 'slot-open') {
+      state.slot = { mac: DEMO_MAC, pesos: state.slot.mac === DEMO_MAC ? state.slot.pesos : 0, expiresAt: nowSec() + 60 };
+      return sendJson(res, 200, { ok: true, seconds_left: 60, pesos: state.slot.pesos });
+    }
+    if (action === 'slot-close') {
+      if (state.slot.mac === DEMO_MAC && state.slot.pesos === 0) {
+        state.slot = { mac: '', pesos: 0, expiresAt: 0 };
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+    if (action === 'claim') {
+      if (state.slot.mac !== DEMO_MAC || state.slot.pesos <= 0) {
+        state.slot = { mac: '', pesos: 0, expiresAt: 0 };
+        return sendJson(res, 400, { error: 'No coins inserted yet — drop coins in /sim-coinbox.html!' });
+      }
+      const pesos = state.slot.pesos;
+      const r = rateForPesos(pesos);
+      grantTime(DEMO_MAC, DEMO_IP, r.minutes, r.down_kbps, r.up_kbps);
+      state.sales.push({ ts: nowSec(), mac: DEMO_MAC, source: 'coin', pesos, minutes: r.minutes });
+      state.slot = { mac: '', pesos: 0, expiresAt: 0 };
+      return sendJson(res, 200, { ok: true, pesos, minutes_added: r.minutes });
+    }
+    if (action === 'pause') {
+      const cur = state.sessions.get(DEMO_MAC);
+      if (!cur || cur.state !== 'active') return sendJson(res, 400, { error: 'No active session' });
+      cur.remainingSec = remainingOf(cur);
+      cur.state = 'paused';
+      return sendJson(res, 200, { ok: true, state: 'paused', remaining_sec: cur.remainingSec });
+    }
+    if (action === 'resume') {
+      const cur = state.sessions.get(DEMO_MAC);
+      if (!cur || cur.state !== 'paused') return sendJson(res, 400, { error: 'No paused session' });
+      cur.expiresAt = nowSec() + cur.remainingSec;
+      cur.state = 'active';
+      return sendJson(res, 200, { ok: true, state: 'active', remaining_sec: cur.remainingSec });
+    }
+    if (action === 'voucher') {
+      const body = await readJson(req);
+      const code = String(body.code || '').toUpperCase().trim();
+      const v = state.vouchers.get(code);
+      if (!v) return sendJson(res, 404, { error: 'Invalid or already used voucher (try WIFI-TEST01)' });
+      state.vouchers.delete(code);
+      grantTime(DEMO_MAC, DEMO_IP, v.minutes, v.down_kbps, v.up_kbps);
+      state.sales.push({ ts: nowSec(), mac: DEMO_MAC, source: 'voucher', pesos: v.pesos, minutes: v.minutes });
+      return sendJson(res, 200, { ok: true, code, minutes_added: v.minutes });
+    }
+    return sendJson(res, 400, { error: 'Unknown action' });
+  }
+
+  // Admin API
+  if (p === '/cgi-bin/admin') {
+    const auth = req.headers.authorization || '';
+    if (auth !== `Bearer ${state.admin_password}`) return sendJson(res, 401, { error: 'Invalid admin password (simulator password is: admin)' });
+    const body = req.method === 'POST' ? await readJson(req) : {};
+
+    if (action === 'overview' || !action) {
+      const total = state.sales.reduce((a, b) => a + b.pesos, 0);
+      return sendJson(res, 200, {
+        title: state.title,
+        anti_tether: state.anti_tether,
+        adult_shield: state.adult_shield,
+        sales: { total_pesos: total, last_24h_pesos: total, transactions: state.sales.length },
+        sessions: [...state.sessions.values()].map((s) => ({ ...s, remaining_sec: remainingOf(s) })),
+        vouchers: [...state.vouchers.values()],
+        rates: state.rates,
+      });
+    }
+    if (action === 'grant') {
+      grantTime(body.mac || DEMO_MAC, body.ip || DEMO_IP, Number(body.minutes || 60), 10240, 5120);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (action === 'kick') {
+      state.sessions.delete(body.mac);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (action === 'voucher-create') {
+      const code = 'WIFI-' + Math.random().toString(16).slice(2, 8).toUpperCase();
+      state.vouchers.set(code, { code, minutes: Number(body.minutes || 60), pesos: Number(body.pesos || 5), down_kbps: 10240, up_kbps: 5120 });
+      return sendJson(res, 200, { ok: true, code });
+    }
+    if (action === 'voucher-delete') {
+      state.vouchers.delete(body.code);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (action === 'rates-save') {
+      if (!Array.isArray(body.rates)) return sendJson(res, 400, { error: 'rates array required' });
+      state.rates = body.rates;
+      return sendJson(res, 200, { ok: true });
+    }
+    if (action === 'toggle-antitether') {
+      state.anti_tether = Boolean(body.enabled);
+      return sendJson(res, 200, { ok: true, anti_tether: state.anti_tether });
+    }
+    if (action === 'toggle-shield') {
+      state.adult_shield = Boolean(body.enabled);
+      return sendJson(res, 200, { ok: true, adult_shield: state.adult_shield });
+    }
+    return sendJson(res, 400, { error: 'Unknown admin action' });
+  }
+
+  if (p === '/cgi-bin/flash') {
+    const auth = req.headers.authorization || '';
+    if (auth !== `Bearer ${state.admin_password}`) return sendJson(res, 401, { error: 'Unauthorized' });
+    return sendJson(res, 200, { ok: true, message: 'Simulator: firmware upload received (no real flash performed).' });
+  }
+
+  // Static files from rootfs/www
+  const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');
+  const full = path.resolve(WWW_DIR, rel);
+  if (!full.startsWith(WWW_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+    res.writeHead(404);
+    return res.end('Not found');
+  }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
+  fs.createReadStream(full).pipe(res);
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`OpenPisoWiFi Simulator running!`);
+  console.log(`  Customer Portal:        http://127.0.0.1:${PORT}/`);
+  console.log(`  Admin Panel (pass=admin): http://127.0.0.1:${PORT}/admin.html`);
+  console.log(`  Virtual ESP8266 Coinbox:  http://127.0.0.1:${PORT}/sim-coinbox.html`);
+});

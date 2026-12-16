@@ -1,0 +1,235 @@
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  let token = sessionStorage.getItem('openwifi_admin') || '';
+  let pollTimer = null;
+  let currentRates = [];
+
+  const ICON_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const ICON_BARS = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="14" width="4" height="7" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="4" width="4" height="17" rx="1"/></svg>';
+  const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
+
+  async function adminApi(action, method = 'GET', body = null) {
+    const opts = { method, headers: { Authorization: `Bearer ${token}` } };
+    if (body) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(`/cgi-bin/admin?action=${encodeURIComponent(action)}`, opts);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  }
+
+  function fmtBytes(b) {
+    if (!b) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (b >= 1024 && i < units.length - 1) { b /= 1024; i++; }
+    return `${b.toFixed(1)} ${units[i]}`;
+  }
+
+  function fmtMin(sec) {
+    return `${Math.ceil((sec || 0) / 60)} min`;
+  }
+
+  async function loadDashboard() {
+    try {
+      const d = await adminApi('overview');
+      $('loginCard').classList.add('hidden');
+      $('dash').classList.remove('hidden');
+
+      $('sales24h').textContent = `PHP ${d.sales.last_24h_pesos}`;
+      $('salesTotal').textContent = `PHP ${d.sales.total_pesos}`;
+      $('txCount').textContent = d.sales.transactions;
+
+      const active = d.sessions.filter((s) => s.state === 'active').length;
+      $('activeCount').textContent = active;
+      $('sessionPill').textContent = `${d.sessions.length} Session${d.sessions.length === 1 ? '' : 's'}`;
+
+      $('chkAntiTether').checked = !!d.anti_tether;
+      $('chkAdultShield').checked = !!d.adult_shield;
+
+      const sb = $('sessionsBody');
+      sb.innerHTML = '';
+      if (d.sessions.length === 0) {
+        sb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">No active or paused sessions</td></tr>';
+      } else {
+        d.sessions.forEach((s) => {
+          const tr = document.createElement('tr');
+          const bClass = s.state === 'active' ? 'badge-on' : 'badge-pause';
+          const bLabel = s.state === 'active' ? 'Active' : 'Paused';
+          tr.innerHTML = `<td>${s.mac}</td><td>${s.ip || '-'}</td><td><span class="badge ${bClass}" style="padding:3px 10px;font-size:0.76rem">${bLabel}</span></td><td><span class="cell-icon">${ICON_CLOCK}${fmtMin(s.remaining_sec)}</span></td><td><span class="cell-icon">${ICON_BARS}${fmtBytes(s.bytes_used)}</span></td><td><button class="btn btn-danger btn-sm" data-kick="${s.mac}">&times; Kick</button></td>`;
+          sb.appendChild(tr);
+        });
+      }
+
+      currentRates = Array.isArray(d.rates) ? d.rates : [];
+      const rb = $('ratesAdminBody');
+      rb.innerHTML = '';
+      if (currentRates.length === 0) {
+        rb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:18px;">No rates configured</td></tr>';
+      } else {
+        currentRates.forEach((r, idx) => {
+          const tr = document.createElement('tr');
+          const hrs = r.minutes >= 60 ? `${(r.minutes / 60).toFixed(r.minutes % 60 ? 1 : 0)} hr` : `${r.minutes} min`;
+          const downM = (r.down_kbps / 1024).toFixed(0);
+          const upM = (r.up_kbps / 1024).toFixed(0);
+          const cap = r.data_mb > 0 ? `${r.data_mb} MB` : 'Unlimited';
+          tr.innerHTML = `<td class="rate-php">PHP ${r.pesos}</td><td><span class="cell-icon">${ICON_CLOCK}${hrs}</span></td><td>${downM} / ${upM} Mbps</td><td>${cap}</td><td><button class="btn btn-danger btn-sm" data-delr="${idx}">${ICON_TRASH} Delete</button></td>`;
+          rb.appendChild(tr);
+        });
+      }
+
+      const vb = $('vouchersBody');
+      vb.innerHTML = '';
+      if (d.vouchers.length === 0) {
+        vb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">No unused vouchers</td></tr>';
+      } else {
+        d.vouchers.forEach((v) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td><button type="button" class="code-chip" data-copy="${v.code}" title="Click to copy">${v.code}${ICON_COPY}</button></td><td><span class="cell-icon">${ICON_CLOCK}${v.minutes} min</span></td><td class="val-php">PHP ${v.pesos}</td><td><button class="btn btn-danger btn-sm" data-delv="${v.code}">${ICON_TRASH} Delete</button></td>`;
+          vb.appendChild(tr);
+        });
+      }
+
+      if (!pollTimer) pollTimer = setInterval(loadDashboard, 5000);
+    } catch (e) {
+      $('loginMsg').textContent = e.message;
+      $('loginCard').classList.remove('hidden');
+      $('dash').classList.add('hidden');
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+  }
+
+  $('btnLogin').addEventListener('click', () => {
+    token = $('adminPass').value.trim();
+    sessionStorage.setItem('openwifi_admin', token);
+    loadDashboard();
+  });
+
+  $('adminPass').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('btnLogin').click();
+  });
+
+  $('chkAntiTether').addEventListener('change', async (e) => {
+    await adminApi('toggle-antitether', 'POST', { enabled: e.target.checked });
+  });
+
+  $('chkAdultShield').addEventListener('change', async (e) => {
+    await adminApi('toggle-shield', 'POST', { enabled: e.target.checked });
+  });
+
+  $('btnGrant').addEventListener('click', async () => {
+    await adminApi('grant', 'POST', {
+      mac: $('grantMac').value.trim(),
+      ip: $('grantIp').value.trim(),
+      minutes: Number($('grantMin').value) || 60,
+    });
+    loadDashboard();
+  });
+
+  $('btnAddRate').addEventListener('click', async () => {
+    const pesos = Number($('ratePesos').value);
+    const minutes = Number($('rateMin').value);
+    const downMbps = Number($('rateDown').value) || 10;
+    const upMbps = Number($('rateUp').value) || 5;
+    const dataMb = Math.max(0, Number($('rateMb').value) || 0);
+    const msg = $('ratesMsg');
+    if (!pesos || pesos < 1 || !minutes || minutes < 1) {
+      msg.className = 'msg err';
+      msg.textContent = 'Enter valid PHP amount and minutes.';
+      return;
+    }
+    const next = currentRates.filter((r) => r.pesos !== pesos);
+    next.push({
+      pesos,
+      minutes,
+      down_kbps: Math.round(downMbps * 1024),
+      up_kbps: Math.round(upMbps * 1024),
+      data_mb: dataMb,
+    });
+    next.sort((a, b) => a.pesos - b.pesos);
+    try {
+      await adminApi('rates-save', 'POST', { rates: next });
+      $('ratePesos').value = '';
+      $('rateMin').value = '';
+      msg.className = 'msg';
+      msg.textContent = `✓ Saved PHP ${pesos} (${minutes} min) rate.`;
+      loadDashboard();
+    } catch (e) {
+      msg.className = 'msg err';
+      msg.textContent = e.message;
+    }
+  });
+
+  $('btnGenVoucher').addEventListener('click', async () => {
+    await adminApi('voucher-create', 'POST', {
+      minutes: Number($('vchMin').value) || 60,
+      pesos: Number($('vchPesos').value) || 5,
+    });
+    loadDashboard();
+  });
+
+  $('fwFile').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    $('fwFileName').textContent = f ? f.name : 'No file chosen';
+  });
+
+  $('btnFlash').addEventListener('click', async () => {
+    const file = $('fwFile').files[0];
+    const msg = $('flashMsg');
+    if (!file) { msg.className = 'msg err'; msg.textContent = 'Select a .bin firmware file first.'; return; }
+    if (!confirm(`Flash "${file.name}"? Do not unplug the router while flashing.`)) return;
+    msg.className = 'msg';
+    msg.textContent = 'Uploading and verifying image...';
+    try {
+      const keep = $('fwKeep').checked ? '1' : '0';
+      const res = await fetch(`/cgi-bin/flash?keep=${keep}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/octet-stream',
+        },
+        body: file,
+      });
+      const data = await res.json();
+      msg.className = res.ok ? 'msg' : 'msg err';
+      msg.textContent = res.ok ? data.message : (data.error || 'Flash failed');
+    } catch (e) {
+      msg.className = 'msg err';
+      msg.textContent = e.message;
+    }
+  });
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-kick],[data-delv],[data-delr],[data-copy]');
+    if (!btn) return;
+    if (btn.dataset.kick) {
+      await adminApi('kick', 'POST', { mac: btn.dataset.kick });
+      return loadDashboard();
+    }
+    if (btn.dataset.delv) {
+      await adminApi('voucher-delete', 'POST', { code: btn.dataset.delv });
+      return loadDashboard();
+    }
+    if (btn.dataset.delr !== undefined) {
+      const idx = Number(btn.dataset.delr);
+      const next = currentRates.filter((_, i) => i !== idx);
+      await adminApi('rates-save', 'POST', { rates: next });
+      return loadDashboard();
+    }
+    if (btn.dataset.copy) {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        const orig = btn.innerHTML;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.innerHTML = orig; }, 1000);
+      } catch (_) {}
+    }
+  });
+
+  if (token) loadDashboard();
+})();

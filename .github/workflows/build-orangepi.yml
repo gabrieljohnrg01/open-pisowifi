@@ -1,0 +1,47 @@
+name: Build Orange Pi Edition (.img.gz)
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: 'Orange Pi Board'
+        type: choice
+        default: 'xunlong_orangepi-one'
+        options:
+          - xunlong_orangepi-one
+          - xunlong_orangepi-pc
+          - xunlong_orangepi-zero
+          - xunlong_orangepi-pc2
+      openwrt_ver:
+        description: 'OpenWrt version'
+        default: '24.10.5'
+
+jobs:
+  build-orangepi:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tar zstd make python3 gawk unzip file
+
+      - name: Build Orange Pi SD-card image
+        env:
+          OPENWRT_VER: ${{ inputs.openwrt_ver || '24.10.5' }}
+          PROFILE: ${{ inputs.board || 'xunlong_orangepi-one' }}
+        run: |
+          SUBTARGET="cortexa7"
+          if [ "$PROFILE" = "xunlong_orangepi-pc2" ]; then
+            SUBTARGET="cortexa53"
+          fi
+          chmod +x orangepi/build-orangepi.sh
+          TARGET=sunxi SUBTARGET="$SUBTARGET" PROFILE="$PROFILE" ./orangepi/build-orangepi.sh
+
+      - name: Upload Orange Pi SD-card image
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-pisowifi-orangepi-image
+          path: orangepi/out/*sdcard.img.gz

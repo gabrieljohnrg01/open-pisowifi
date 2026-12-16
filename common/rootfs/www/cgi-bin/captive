@@ -1,0 +1,11 @@
+#!/bin/sh
+# Captive portal auto-popup detector (uhttpd error_page handler)
+# Modern phones/OSes probe fixed URLs (captive.apple.com, connectivitycheck.gstatic.com,
+# www.msftconnecttest.com, etc.). Returning 302 -> http://10.0.0.1/ triggers the
+# native "Sign in to Wi-Fi network" popup reliably.
+
+printf "Status: 302 Found\r\n"
+printf "Location: http://10.0.0.1/\r\n"
+printf "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+printf "Content-Type: text/html\r\n\r\n"
+printf "<!doctype html><html><head><meta http-equiv='refresh' content='0;url=http://10.0.0.1/'></head><body>Redirecting to OpenPisoWiFi portal...</body></html>\n"

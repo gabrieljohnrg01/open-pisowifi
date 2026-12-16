@@ -1,0 +1,13 @@
+# Anti-tethering filter for OpenPisoWiFi (auto-loaded by firewall4)
+# Linux decrements IPv4 TTL by 1 before NF_INET_FORWARD runs:
+#   Direct Linux/Android/iOS/macOS client (wire 64) -> forward sees 63 (ALLOW)
+#   Tethered client behind phone/router  (wire 63) -> forward sees 62 (DROP)
+#   Direct Windows client                (wire 128)-> forward sees 127 (ALLOW)
+#   Tethered Windows client              (wire 127)-> forward sees 126 (DROP)
+
+chain openwifi_anti_tether {
+    type filter hook forward priority filter - 2; policy accept;
+
+    iifname { "br-lan", "br-vlan*" } ip ttl 62  counter drop comment "OpenPisoWiFi: drop tethered (TTL 62)"
+    iifname { "br-lan", "br-vlan*" } ip ttl 126 counter drop comment "OpenPisoWiFi: drop tethered (TTL 126)"
+}

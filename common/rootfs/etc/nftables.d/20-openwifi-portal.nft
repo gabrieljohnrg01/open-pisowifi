@@ -1,0 +1,55 @@
+#!/usr/sbin/nft -f
+# OpenPisoWiFi captive portal table (loaded by firewall4 / openwifi-agent)
+# - Unauthenticated LAN clients can reach the router (10.0.0.1) and walled_garden IPs.
+# - HTTP (80) and DNS (53) from unauthenticated clients are redirected to 10.0.0.1.
+# - Authorized MACs in `authorized_macs` are allowed to forward to WAN and counted.
+
+table inet openwifi {
+    set authorized_macs {
+        type ether_addr
+        flags dynamic,timeout
+        counter
+    }
+
+    set walled_garden {
+        type ipv4_addr
+        flags interval
+    }
+
+    chain prerouting_captive {
+        type nat hook prerouting priority dstnat - 10; policy accept;
+
+        # Only intercept traffic coming from LAN / sub-vendo bridges
+        iifname != { "br-lan", "br-vlan*" } return
+
+        # Allow authorized clients straight through
+        ether saddr @authorized_macs return
+
+        # Allow traffic already destined for the router itself
+        fib daddr type local return
+
+        # Allow walled-garden destinations (e.g., optional payment gateways)
+        ip daddr @walled_garden return
+
+        # Redirect unauthenticated DNS & HTTP to the router
+        udp dport 53 redirect to :53 comment "OpenPisoWiFi: capture DNS"
+        tcp dport 53 redirect to :53 comment "OpenPisoWiFi: capture DNS TCP"
+        tcp dport 80 redirect to :80 comment "OpenPisoWiFi: captive portal HTTP"
+    }
+
+    chain forward_captive {
+        type filter hook forward priority filter - 5; policy accept;
+
+        # Count return (download) traffic for authorized clients
+        oifname { "br-lan", "br-vlan*" } ether daddr @authorized_macs counter accept
+
+        # Filter outbound traffic from LAN / sub-vendo bridges
+        iifname != { "br-lan", "br-vlan*" } return
+
+        ether saddr @authorized_macs counter accept
+        ip daddr @walled_garden accept
+
+        # Drop all other unauthenticated forwarding (including QUIC/HTTPS/DoH)
+        reject with icmpx type admin-prohibited comment "OpenPisoWiFi: unauthenticated"
+    }
+}
