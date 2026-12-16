@@ -1,0 +1,46 @@
+name: Build Router — Ruijie RG-EW1200G PRO (.bin)
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwrt_ver:
+        description: 'OpenWrt version'
+        default: '24.10.5'
+
+jobs:
+  build-ruijie-ew1200g-pro:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tar zstd make python3 python3-pip gawk unzip file
+          npm install -g esbuild
+
+      - name: Build ESP8266 coinbox.bin (PlatformIO)
+        run: |
+          python3 -m pip install --break-system-packages platformio
+          mkdir -p routers/ruijie-ew1200g-pro/esp8266-coinbox/src routers/ruijie-ew1200g-pro/out routers/ruijie-ew1200g-pro/rootfs/etc/openwifi
+          cp routers/ruijie-ew1200g-pro/esp8266-coinbox/openwifi_coinbox.ino routers/ruijie-ew1200g-pro/esp8266-coinbox/src/main.cpp
+          pio run -d routers/ruijie-ew1200g-pro/esp8266-coinbox
+          cp routers/ruijie-ew1200g-pro/esp8266-coinbox/.pio/build/nodemcuv2/firmware.bin routers/ruijie-ew1200g-pro/out/openwifi-coinbox-esp8266.bin
+          cp routers/ruijie-ew1200g-pro/esp8266-coinbox/.pio/build/nodemcuv2/firmware.bin routers/ruijie-ew1200g-pro/rootfs/etc/openwifi/coinbox.bin
+
+      - name: Build Ruijie RG-EW1200G PRO v1.1 sysupgrade.bin
+        env:
+          OPENWRT_VER: ${{ inputs.openwrt_ver || '24.10.5' }}
+          TARGET: ramips
+          SUBTARGET: mt7621
+          PROFILE: ruijie_rg-ew1200g-pro-v1.1
+        run: |
+          chmod +x routers/ruijie-ew1200g-pro/build.sh
+          ./routers/ruijie-ew1200g-pro/build.sh
+
+      - name: Upload Ruijie RG-EW1200G PRO .bin artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-pisowifi-ruijie-ew1200g-pro
+          path: routers/ruijie-ew1200g-pro/out/*.bin

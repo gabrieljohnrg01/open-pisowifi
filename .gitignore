@@ -1,7 +1,7 @@
-router/work/
-router/out/
-router/esp8266-coinbox/.pio/
-router/esp8266-coinbox/src/
+routers/*/work/
+routers/*/out/
+routers/*/esp8266-coinbox/.pio/
+routers/*/esp8266-coinbox/src/
 orangepi/work/
 orangepi/out/
 build/

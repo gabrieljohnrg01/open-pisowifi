@@ -4,18 +4,19 @@ A 100% open-source, self-hosted Piso WiFi / captive-portal hotspot system built 
 
 ```
 open-pisowifi/
-├── common/rootfs/       # Shared portal UI, admin panel, CGIs, firewall, shaping & agent
-├── orangepi/            # Orange Pi Edition (SD-card .img.gz + direct GPIO coin acceptor + USB-to-LAN)
-├── router/              # Router Edition (Ruijie RG-EW1200G PRO / OpenWrt .bin + ESP8266 NodeMCU coinbox)
-├── test/simulator.mjs   # Local browser simulator (no hardware required)
+├── common/                          # Shared portal UI, admin panel, CGIs, firewall, shaping, agent & hardening
+├── orangepi/                        # Orange Pi Edition (SD-card .img.gz + direct GPIO coin acceptor + USB-to-LAN)
+├── routers/
+│   └── ruijie-ew1200g-pro/          # Ruijie RG-EW1200G PRO v1.1 (.bin + ESP8266 coinbox)
+├── test/simulator.mjs               # Local browser simulator (no hardware required)
 └── .github/workflows/
     ├── build-orangepi.yml
-    └── build-router.yml
+    └── build-router-ruijie-ew1200g-pro.yml
 ```
 
-## Choose Your Edition
-- **Orange Pi Edition:** See [orangepi/README.md](orangepi/README.md) — builds a microSD `.img.gz` for Orange Pi One / PC / Zero / PC 2 with direct GPIO coin-pulse & relay support.
-- **Router Edition:** See [router/README.md](router/README.md) — builds a `sysupgrade.bin` for Ruijie RG-EW1200G PRO v1.1 (or any OpenWrt 24.10 router) + ESP8266 NodeMCU coinbox `.bin`.
+## Choose Your Hardware
+- **Orange Pi Edition:** See [orangepi/README.md](orangepi/README.md) — builds a microSD `.img.gz` for Orange Pi One / PC / Zero / Zero 2 / Zero 3 / PC 2 with direct GPIO coin-pulse & relay support.
+- **Ruijie RG-EW1200G PRO v1.1:** See [routers/ruijie-ew1200g-pro/README.md](routers/ruijie-ew1200g-pro/README.md) — builds a `sysupgrade.bin` + ESP8266 NodeMCU coinbox `.bin`. Add future routers as separate folders under `routers/<model>/`.
 
 ## Local Browser Simulator (Test Without Hardware)
 ```bash
