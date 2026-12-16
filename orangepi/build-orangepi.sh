@@ -50,6 +50,7 @@ PACKAGES="\
   ip-tiny \
   tc-tiny \
   kmod-ifb \
+  kmod-sched-core \
   kmod-sched-cake \
   kmod-wireguard \
   wireguard-tools \

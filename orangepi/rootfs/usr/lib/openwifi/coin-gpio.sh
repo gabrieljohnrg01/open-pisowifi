@@ -1,16 +1,11 @@
 #!/bin/sh
 # OpenPisoWiFi Direct Orange Pi GPIO Coin Acceptor Daemon
-# Uses Linux libgpiod (`gpiomon` + `gpioset`) on /dev/gpiochip0 (Linux 6.6+).
+# Verified for OpenWrt 24.10.5 libgpiod v2.1.3 (`gpiomon` + `gpioset` with -c <chip>).
 #
 # Default Orange Pi One / PC (Allwinner H3) 40-pin header mapping:
 #   GPIO_CHIP      = gpiochip0
-#   COIN_PULSE_PIN = 12 (PA12 / Physical Pin 3 — connect coin acceptor COIN wire + 10k pull-up)
-#   COIN_RELAY_PIN = 11 (PA11 / Physical Pin 5 — 5V relay module controlling 12V coin slot power)
-#
-# Reads active slot state from /var/run/openwifi/slot.state:
-# - Keeps relay OFF whenever no customer holds the slot.
-# - Turns relay ON while a customer's slot is open.
-# - Counts falling-edge pulses with debounce/noise filtering and credits pesos directly.
+#   COIN_PULSE_PIN = 12 (PA12 / Physical Pin 3 — connect coin acceptor COIN wire)
+#   COIN_RELAY_PIN = 11 (PA11 / Physical Pin 5 — 5V relay controlling 12V coin slot power)
 
 . /usr/lib/openwifi/store.sh
 
@@ -18,26 +13,34 @@ GPIO_CHIP="${GPIO_CHIP:-gpiochip0}"
 PULSE_LINE="${COIN_PULSE_PIN:-12}"
 RELAY_LINE="${COIN_RELAY_PIN:-11}"
 RELAY_ACTIVE_HIGH="${COIN_RELAY_ACTIVE_HIGH:-1}"
+RELAY_HOLD_PID=""
 
 log() {
     logger -t openwifi-coingpio "$*" 2>/dev/null || echo "openwifi-coingpio: $*"
 }
 
+# In libgpiod v2, gpioset holds the line value for the lifetime of the process.
 set_relay() {
     _on="$1"
     command -v gpioset >/dev/null 2>&1 || return 0
+    if [ -n "$RELAY_HOLD_PID" ]; then
+        kill "$RELAY_HOLD_PID" 2>/dev/null || true
+        wait "$RELAY_HOLD_PID" 2>/dev/null || true
+        RELAY_HOLD_PID=""
+    fi
     if [ "$_on" = "1" ]; then
         _val="$RELAY_ACTIVE_HIGH"
     else
         [ "$RELAY_ACTIVE_HIGH" = "1" ] && _val=0 || _val=1
     fi
-    gpioset -t0 "${GPIO_CHIP}" "${RELAY_LINE}=${_val}" 2>/dev/null || \
-        gpioset "${GPIO_CHIP}" "${RELAY_LINE}=${_val}" 2>/dev/null || true
+    gpioset -c "$GPIO_CHIP" "${RELAY_LINE}=${_val}" >/dev/null 2>&1 &
+    RELAY_HOLD_PID=$!
 }
 
 relay_watcher() {
     _prev="0"
     set_relay 0
+    trap 'if [ -n "$RELAY_HOLD_PID" ]; then kill "$RELAY_HOLD_PID" 2>/dev/null; fi; exit 0' INT TERM
     while true; do
         slot_read
         _now="$(now_ts)"
@@ -62,14 +65,9 @@ pulse_listener() {
     }
     log "Listening for coin pulses on ${GPIO_CHIP} line ${PULSE_LINE} (relay line ${RELAY_LINE})"
 
-    # Monitor falling edges; debounce bursts shorter than 25ms
-    _last_ms=0
-    gpiomon -e falling -b pull-up -F "%S %N" "$GPIO_CHIP" "$PULSE_LINE" 2>/dev/null | while read -r _sec _nsec; do
-        _ms=$(( _sec * 1000 + _nsec / 1000000 ))
-        _gap=$(( _ms - _last_ms ))
-        _last_ms="$_ms"
-        [ "$_gap" -lt 25 ] && continue
-
+    # libgpiod v2 syntax: -c <chip> -e falling -b pull-up -p 25ms (hardware/kernel debounce!)
+    gpiomon -c "$GPIO_CHIP" -e falling -b pull-up -p 25ms -F "%S" "$PULSE_LINE" 2>/dev/null | while read -r _sec; do
+        [ -n "$_sec" ] || continue
         slot_read
         _now="$(now_ts)"
         if [ -n "$SLOT_MAC" ] && [ "${SLOT_EXPIRES:-0}" -gt "$_now" ]; then
@@ -83,11 +81,10 @@ pulse_listener() {
 
 main() {
     store_init
-    # Load optional GPIO overrides from /etc/openwifi/gpio.conf
     [ -f /etc/openwifi/gpio.conf ] && . /etc/openwifi/gpio.conf
     relay_watcher &
     RELAY_PID=$!
-    trap 'kill "$RELAY_PID" 2>/dev/null; set_relay 0; exit 0' INT TERM
+    trap 'kill "$RELAY_PID" 2>/dev/null; exit 0' INT TERM
     pulse_listener
 }
 

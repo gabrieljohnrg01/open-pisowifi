@@ -11,7 +11,10 @@ on:
           - xunlong_orangepi-one
           - xunlong_orangepi-pc
           - xunlong_orangepi-zero
+          - xunlong_orangepi-zero2
+          - xunlong_orangepi-zero3
           - xunlong_orangepi-pc2
+          - xunlong_orangepi-one-plus
       openwrt_ver:
         description: 'OpenWrt version'
         default: '24.10.5'
@@ -33,10 +36,14 @@ jobs:
           OPENWRT_VER: ${{ inputs.openwrt_ver || '24.10.5' }}
           PROFILE: ${{ inputs.board || 'xunlong_orangepi-one' }}
         run: |
-          SUBTARGET="cortexa7"
-          if [ "$PROFILE" = "xunlong_orangepi-pc2" ]; then
-            SUBTARGET="cortexa53"
-          fi
+          case "$PROFILE" in
+            xunlong_orangepi-pc2|xunlong_orangepi-one-plus|xunlong_orangepi-zero2|xunlong_orangepi-zero3)
+              SUBTARGET="cortexa53"
+              ;;
+            *)
+              SUBTARGET="cortexa7"
+              ;;
+          esac
           chmod +x orangepi/build-orangepi.sh
           TARGET=sunxi SUBTARGET="$SUBTARGET" PROFILE="$PROFILE" ./orangepi/build-orangepi.sh
 
