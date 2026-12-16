@@ -101,6 +101,7 @@ ensure_captive_dns() {
 
 main() {
     store_init
+    meta_cache_rebuild
     fw_ensure_table
     ensure_captive_dns
     shaping_init

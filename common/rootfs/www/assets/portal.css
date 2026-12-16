@@ -860,7 +860,13 @@ html, body {
   .brand-icon { width: 34px; height: 34px; }
   .brand-text h1 { font-size: 1.18rem; }
   .login-card { margin: 14px auto; }
-  .card { padding: 12px; border-radius: 14px; margin-bottom: 10px; }
+  .card {
+    padding: 12px;
+    border-radius: 14px;
+    margin-bottom: 10px;
+    backdrop-filter: none;
+    background: linear-gradient(155deg, rgba(16, 28, 64, 0.94) 0%, rgba(10, 17, 40, 0.96) 100%);
+  }
   .card-head { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .header { gap: 8px; margin-bottom: 10px; }
   .header-actions { width: 100%; justify-content: space-between; gap: 6px; }

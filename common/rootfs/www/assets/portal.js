@@ -7,6 +7,9 @@
   let lastRatesKey = '';
   let lastSlotPesos = 0;
   let audioCtx = null;
+  let isSlotOpen = false;
+  let pollHandle = null;
+  let inflight = false;
 
   function unlockAudio() {
     try {
@@ -152,6 +155,7 @@
     $('btnResume').classList.toggle('hidden', sessionState !== 'paused');
 
     const slotOpen = Boolean(d.slot && d.slot.owner === 'self');
+    isSlotOpen = slotOpen;
     $('coinModal').classList.toggle('hidden', !slotOpen);
     if (slotOpen) {
       const secLeft = d.slot.seconds_left || 0;
@@ -190,11 +194,22 @@
   }
 
   async function refresh() {
+    if (inflight) return;
+    inflight = true;
     try {
       renderStatus(await api('status'));
     } catch (e) {
       setMsg(e.message, true);
+    } finally {
+      inflight = false;
+      schedulePoll();
     }
+  }
+
+  function schedulePoll() {
+    if (pollHandle) clearTimeout(pollHandle);
+    // Adaptive polling: 600ms while coin slot is open (instant coin beep), 5000ms when idle
+    pollHandle = setTimeout(refresh, isSlotOpen ? 600 : 5000);
   }
 
   $('btnInsertCoin').addEventListener('click', async () => {
@@ -259,6 +274,5 @@
     }
   }, 1000);
 
-  setInterval(refresh, 2000);
   refresh();
 })();

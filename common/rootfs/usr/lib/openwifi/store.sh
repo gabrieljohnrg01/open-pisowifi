@@ -12,10 +12,21 @@ VOUCHERS_DIR="${DATA_DIR}/vouchers"
 SALES_LOG="${DATA_DIR}/sales.csv"
 SLOT_FILE="${RUN_DIR}/slot.state"
 COINBOX_FILE="${RUN_DIR}/coinboxes.tab"
+META_CACHE="${RUN_DIR}/portal-meta.cache"
 
 store_init() {
     mkdir -p "$SESSIONS_DIR" "$VOUCHERS_DIR" "$RUN_DIR"
     [ -f "$SALES_LOG" ] || echo "timestamp,mac,source,pesos,minutes,note" > "$SALES_LOG"
+}
+
+# Pre-build portal title + rates JSON fragment in RAM so /cgi-bin/api never runs jsonfilter per poll
+meta_cache_rebuild() {
+    mkdir -p "$RUN_DIR"
+    _t="$(jsonfilter -i "$CONFIG_FILE" -e '@.portal_title' 2>/dev/null)"
+    [ -n "$_t" ] || _t="OpenPisoWiFi"
+    _r="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null)"
+    [ -n "$_r" ] || _r="[]"
+    printf '"title":"%s","rates":%s' "$_t" "$_r" > "${META_CACHE}.tmp.$$" && mv "${META_CACHE}.tmp.$$" "$META_CACHE"
 }
 
 mac_key() {
@@ -30,15 +41,14 @@ now_ts() {
     date +%s
 }
 
-# Resolve client IP -> MAC from kernel neighbor table (ip neigh / /proc/net/arp)
+# Resolve client IP -> MAC: fast /proc/net/arp read first, fallback to ip neigh
 ip_to_mac() {
     _ip="$1"
     [ -n "$_ip" ] || return 1
-    _mac="$(ip neigh show "$_ip" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="lladdr") {print $(i+1); exit}}')"
+    _mac="$(awk -v ip="$_ip" '$1==ip && $4!="00:00:00:00:00:00" {print tolower($4); exit}' /proc/net/arp 2>/dev/null)"
     if [ -z "$_mac" ]; then
-        _mac="$(awk -v ip="$_ip" '$1==ip && $4!="00:00:00:00:00:00" {print $4; exit}' /proc/net/arp 2>/dev/null)"
+        _mac="$(ip neigh show "$_ip" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="lladdr") {print tolower($(i+1)); exit}}')"
     fi
-    _mac="$(mac_norm "$_mac")"
     [ ${#_mac} -eq 17 ] || return 1
     echo "$_mac"
 }

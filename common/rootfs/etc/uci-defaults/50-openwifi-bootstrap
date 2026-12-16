@@ -86,8 +86,9 @@ uci set uhttpd.main.home='/www'
 uci set uhttpd.main.cgi_prefix='/cgi-bin'
 uci set uhttpd.main.error_page='/cgi-bin/captive'
 uci set uhttpd.main.rfc1918_filter='0'
-uci set uhttpd.main.max_requests='16'
-uci set uhttpd.main.max_connections='64'
+uci set uhttpd.main.max_requests='32'
+uci set uhttpd.main.max_connections='128'
+uci set uhttpd.main.http_keepalive='30'
 uci set uhttpd.main.script_timeout='60'
 
 # 5. uhttpd: isolated coinbox listener on 10.0.0.1:9000 (LAN-only, keepalive off for ESP8266)
@@ -104,8 +105,20 @@ uci set uhttpd.coinbox.max_connections='64'
 uci set uhttpd.coinbox.script_timeout='30'
 uci commit uhttpd
 
-# 6. Firewall: keep lan->wan forwarding enabled in fw4 (NAT masquerade);
-# unauthorized LAN clients are blocked earlier by `table inet openwifi` (priority filter - 5).
+# 6. Firewall & Network Performance Tuning:
+# - Keep lan->wan forwarding enabled in fw4 (NAT masquerade); unauthorized LAN clients
+#   are blocked earlier by `table inet openwifi` (priority filter - 5).
+# - Enable software flow offloading + multi-core packet steering + higher conntrack limit.
+uci set firewall.@defaults[0].flow_offloading='1' 2>/dev/null || true
 uci commit firewall
+
+uci set network.globals.packet_steering='1' 2>/dev/null || true
+uci commit network
+
+cat > /etc/sysctl.d/99-openwifi-perf.conf <<'EOF'
+net.netfilter.nf_conntrack_max=16384
+net.ipv4.tcp_fastopen=3
+net.core.netdev_max_backlog=2048
+EOF
 
 exit 0

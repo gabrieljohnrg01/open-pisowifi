@@ -82,9 +82,12 @@ case "$ACTION" in
         _rem="$(session_remaining)"
         _down="$DOWN_KBPS"
         _up="$UP_KBPS"
-        _cap="$DATA_CAP_BYTES"
-        _live="$(fw_mac_bytes "$CLIENT_MAC")"
-        _used=$(( ${BYTES_USED:-0} + ${_live:-0} ))
+        _cap="${DATA_CAP_BYTES:-0}"
+        _used="${BYTES_USED:-0}"
+        if [ "$_cap" -gt 0 ]; then
+            _live="$(fw_mac_bytes "$CLIENT_MAC")"
+            _used=$(( _used + ${_live:-0} ))
+        fi
         [ "$_rem" -eq 0 ] && [ "$_state" = "active" ] && _state="disconnected"
     fi
 
@@ -108,9 +111,9 @@ case "$ACTION" in
     if [ -f "${RUN_DIR}/wan.online" ] && [ "$(cat "${RUN_DIR}/wan.online" 2>/dev/null)" = "0" ]; then
         _wan="false"
     fi
-    _title="$(cfg_get '@.portal_title' 'OpenPisoWiFi')"
-    _rates="$(jsonfilter -i "$CONFIG_FILE" -e '@.rates' 2>/dev/null || echo '[]')"
-    json_reply "200 OK" "{\"title\":\"${_title}\",\"wan_online\":${_wan},\"mac\":\"${CLIENT_MAC}\",\"ip\":\"${CLIENT_IP}\",\"state\":\"${_state}\",\"remaining_sec\":${_rem},\"down_kbps\":${_down},\"up_kbps\":${_up},\"data_cap_bytes\":${_cap},\"bytes_used\":${_used},\"slot\":{\"owner\":\"${_slot_owner}\",\"seconds_left\":${_slot_left},\"pesos\":${_slot_pesos}},\"rates\":${_rates}}"
+    [ -s "$META_CACHE" ] || meta_cache_rebuild
+    _meta="$(cat "$META_CACHE" 2>/dev/null || echo '"title":"OpenPisoWiFi","rates":[]')"
+    json_reply "200 OK" "{${_meta},\"wan_online\":${_wan},\"mac\":\"${CLIENT_MAC}\",\"ip\":\"${CLIENT_IP}\",\"state\":\"${_state}\",\"remaining_sec\":${_rem},\"down_kbps\":${_down},\"up_kbps\":${_up},\"data_cap_bytes\":${_cap},\"bytes_used\":${_used},\"slot\":{\"owner\":\"${_slot_owner}\",\"seconds_left\":${_slot_left},\"pesos\":${_slot_pesos}}}"
     ;;
 
   slot-open)

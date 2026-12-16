@@ -185,6 +185,7 @@ case "$ACTION" in
       { print }
     ' "$CONFIG_FILE" > "$_tmp" && mv "$_tmp" "$CONFIG_FILE"
     chmod 600 "$CONFIG_FILE"
+    meta_cache_rebuild
     json_reply "200 OK" '{"ok":true}'
     ;;
 
