@@ -58,9 +58,28 @@ It preserves the ESP8266 routes (`/api/coin-slot/state`,
 `X-Coinbox-Key` header. It uses a small scalar reader for the limited
 JSON fields used by these endpoints instead of calling `jsonfilter`.
 
-This is source code only. Before deployment, the package must install the
-handler with executable permissions, configure the web server to route the
-four API paths to it, and confirm that `/usr/lib/openwifi/store.sh` plus
-the configured data and runtime directories are present and writable.
-The handler has not yet been validated against the HG6245D's native HTTP
-server or deployed to the router.
+The shared `store.sh` now supports optional path overrides while retaining
+the existing defaults for all current targets:
+
+- `OPENWIFI_DIR` (default `/etc/openwifi`)
+- `OPENWIFI_DATA_DIR` (default `$OPENWIFI_DIR/data`)
+- `OPENWIFI_RUN_DIR` (default `/var/run/openwifi`)
+- `OPENWIFI_CONFIG_FILE` (default `$OPENWIFI_DIR/config.json`)
+
+The CGI adapter can locate the library through `OPENWIFI_LIB_DIR` or the
+more specific `OPENWIFI_STORE_LIB`. These values must be supplied by the
+eventual CGI/service launch configuration; they are not automatically
+persisted by this source change.
+
+A host-side smoke test has been added:
+`sh test/fiberhome-coinbox-smoke.sh` (run from the repository root).
+It exercises state, payment, shared-secret rejection, heartbeat recording,
+and malformed payment input using a temporary mock store.
+
+This is still source code only. The smoke test does not emulate the HG6245D
+HTTP server, filesystem permissions, BusyBox/ash behavior, or router
+networking. Before deployment, the package must install the handler with
+executable permissions, configure the web server to route the four API
+paths to it, and confirm that the selected library, configuration, data,
+and runtime paths exist and are writable. Nothing has been deployed to
+the router.
