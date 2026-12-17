@@ -3,7 +3,13 @@
 # Preserves the existing ESP8266 API contract without requiring jsonfilter.
 # The shared store.sh remains responsible for slot state and persistence.
 
-. /usr/lib/openwifi/store.sh
+_lib_dir="${OPENWIFI_LIB_DIR:-/usr/lib/openwifi}"
+_store_lib="${OPENWIFI_STORE_LIB:-${_lib_dir}/store.sh}"
+if [ ! -r "$_store_lib" ]; then
+    printf 'Status: 503 Service Unavailable\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"OpenPisoWiFi storage library unavailable"}\n'
+    exit 0
+fi
+. "$_store_lib"
 store_init
 
 json_reply() {
@@ -66,7 +72,8 @@ if [ -n "$SECRET" ] && [ "${HTTP_X_COINBOX_KEY:-}" != "$SECRET" ]; then
     json_reply '403 Forbidden' '{"error":"Invalid coinbox key"}'
 fi
 
-REQ_PATH="${REQUEST_URI%%\?*}"
+_request_uri="${REQUEST_URI:-${PATH_INFO:-/}}"
+REQ_PATH="${_request_uri%%\?*}"
 BODY_FILE="${TMPDIR:-/tmp}/openwifi-coinbox-body.$$"
 trap 'rm -f "$BODY_FILE"' EXIT HUP INT TERM
 : > "$BODY_FILE"
