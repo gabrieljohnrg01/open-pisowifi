@@ -37,7 +37,7 @@ if [ ! -f /etc/openwifi/config.json ]; then
 }
 EOF
   chmod 600 /etc/openwifi/config.json
-  printf "Default Admin Login:    admin / admin\nDefault Operator Login: operator / operator\nLogin at: http://10.0.0.1/admin.html\n" > /etc/openwifi/initial-admin.txt
+  printf "Default Admin Login:    admin / admin\nDefault Operator Login: operator / operator\nLogin at: http://10.0.0.1/admin\n" > /etc/openwifi/initial-admin.txt
   chmod 600 /etc/openwifi/initial-admin.txt
 fi
 

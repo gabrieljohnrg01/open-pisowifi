@@ -62,9 +62,12 @@
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.classList.toggle('hidden', !isAdmin);
       });
-      // Show Orange Pi GPIO card only on Orange Pi hardware (routers use wireless ESP8266 D5/D6)
+      // Show Orange Pi GPIO & Check-for-Updates cards only on Orange Pi; show .bin flasher on routers
       const isOrangePi = (d.platform || 'orangepi') === 'orangepi';
       if ($('gpioCard')) $('gpioCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
+      if ($('updateCard')) $('updateCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
+      if ($('fwCard')) $('fwCard').classList.toggle('hidden', !isAdmin || isOrangePi);
+      if ($('curVersionBadge') && d.version) $('curVersionBadge').textContent = `Build ${d.version}`;
 
       const earn = d.earnings || d.sales || {};
       $('earn24h').textContent = `PHP ${earn.last_24h_pesos || 0}`;
@@ -298,6 +301,32 @@
     });
     loadDashboard();
   });
+
+  if ($('btnCheckUpdate')) {
+    $('btnCheckUpdate').addEventListener('click', async () => {
+      const btn = $('btnCheckUpdate');
+      const msg = $('updateMsg');
+      btn.disabled = true;
+      msg.className = 'msg';
+      msg.textContent = 'Checking for updates...';
+      try {
+        const res = await adminApi('check-update', 'POST', {});
+        if (res.up_to_date) {
+          msg.className = 'msg';
+          msg.textContent = `You're up to date (${res.current}).`;
+        } else {
+          msg.className = 'msg';
+          const note = res.message ? ` — ${res.message}` : '';
+          msg.textContent = `Update available: ${res.latest} (installed: ${res.current})${note}`;
+        }
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message || 'Unable to check for updates';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 
   $('fwFile').addEventListener('change', (e) => {
     const f = e.target.files[0];

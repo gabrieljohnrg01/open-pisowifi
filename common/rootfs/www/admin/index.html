@@ -4,24 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OpenPisoWiFi Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
   <link rel="stylesheet" href="/assets/portal.css">
 </head>
 <body>
   <main class="container container-wide">
     <header class="header">
       <div class="brand">
-        <svg class="brand-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="wfa" x1="0" y1="0" x2="48" y2="48">
-              <stop offset="0%" stop-color="#38bdf8"/>
-              <stop offset="100%" stop-color="#8b5cf6"/>
-            </linearGradient>
-          </defs>
-          <path d="M6 19C16 10 32 10 42 19" stroke="url(#wfa)" stroke-width="4.5" stroke-linecap="round"/>
-          <path d="M13 26.5C19.5 21 28.5 21 35 26.5" stroke="url(#wfa)" stroke-width="4.5" stroke-linecap="round"/>
-          <path d="M20 33.5C22.4 31.5 25.6 31.5 28 33.5" stroke="url(#wfa)" stroke-width="4.5" stroke-linecap="round"/>
-          <circle cx="24" cy="40" r="3.2" fill="url(#wfa)"/>
-        </svg>
+        <img src="/assets/logo.svg" alt="Open-PisoWiFi" class="brand-icon">
         <div class="brand-text">
           <h1>OpenPisoWiFi <span class="accent-italic" id="roleTitle">Admin</span></h1>
           <p class="brand-sub brand-sub-clean">Manage &bull; Monitor &bull; Control</p>
@@ -559,7 +549,35 @@
         <p id="pwMsg" class="msg"></p>
       </section>
 
-      <section class="card" data-admin-only="1">
+      <section id="updateCard" class="card hidden" data-admin-only="1">
+        <div class="card-head">
+          <div class="card-title-wrap">
+            <div class="card-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <polyline points="21 3 21 9 15 9"/>
+              </svg>
+            </div>
+            <div>
+              <h2>System Update</h2>
+              <p class="card-sub">Check for the latest OpenPisoWiFi updates for Orange Pi</p>
+            </div>
+          </div>
+          <span id="curVersionBadge" class="badge badge-on">Build --</span>
+        </div>
+        <div class="form-row">
+          <button id="btnCheckUpdate" class="btn btn-flash btn-rect btn-mob-full">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+            Check for Updates
+          </button>
+        </div>
+        <p id="updateMsg" class="msg"></p>
+      </section>
+
+      <section id="fwCard" class="card" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
             <div class="card-icon cyan">

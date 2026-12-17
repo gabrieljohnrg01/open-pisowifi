@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.jpg" alt="Open-PisoWiFi" width="240">
+</p>
+
 # OpenPisoWiFi
 
 A 100% open-source, self-hosted Piso WiFi / captive-portal hotspot system built on **OpenWrt 24.10**, cleanly split into two independent editions sharing one core UI & engine:
@@ -23,5 +27,5 @@ open-pisowifi/
 node test/simulator.mjs
 ```
 - Customer Portal: `http://127.0.0.1:8080/`
-- Admin Panel: `http://127.0.0.1:8080/admin.html` *(password: `admin`)*
+- Admin Panel: `http://127.0.0.1:8080/admin` *(password: `admin`)*
 - Virtual Coinbox: `http://127.0.0.1:8080/sim-coinbox.html`

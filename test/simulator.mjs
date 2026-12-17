@@ -94,6 +94,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
 };
 
 const COINBOX_SIM_HTML = `<!doctype html>
@@ -114,7 +115,7 @@ const COINBOX_SIM_HTML = `<!doctype html>
   <section class="card">
     <h2>Quick Links</h2>
     <p><a href="/" target="_blank" style="color:#60a5fa">Customer Portal (/)</a> &nbsp;|&nbsp;
-       <a href="/admin.html" target="_blank" style="color:#60a5fa">Admin Panel (/admin.html)</a> (password: <code>admin</code>)<br>
+       <a href="/admin" target="_blank" style="color:#60a5fa">Admin Panel (/admin)</a> (password: <code>admin</code>)<br>
        Sample voucher code: <code>WIFI-TEST01</code> (60 min)</p>
   </section>
 </main>
@@ -251,6 +252,8 @@ const server = http.createServer(async (req, res) => {
       const monthly = state.sales.filter((x) => x.ts >= monthStart).reduce((a, b) => a + b.pesos, 0);
       const day24 = state.sales.filter((x) => x.ts >= now - 86400).reduce((a, b) => a + b.pesos, 0);
       return sendJson(res, 200, {
+        platform: 'orangepi',
+        version: 'dev',
         role,
         username,
         accounts: { admin_username: state.admin_username, operator_username: state.operator_username },
@@ -335,6 +338,21 @@ const server = http.createServer(async (req, res) => {
       state.adult_shield = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, adult_shield: state.adult_shield });
     }
+    if (action === 'check-update') {
+      if (!needAdmin()) return;
+      try {
+        const r = await fetch('https://api.github.com/repos/gabrieljohnrg01/open-pisowifi/commits/main', {
+          headers: { 'User-Agent': 'OpenPisoWiFi' },
+        });
+        if (!r.ok) return sendJson(res, 503, { error: 'Unable to reach update server' });
+        const j = await r.json();
+        const latest = String(j.sha || '').slice(0, 7);
+        const message = String((j.commit && j.commit.message) || '').split('\n')[0];
+        return sendJson(res, 200, { ok: true, current: 'dev', latest, up_to_date: false, message });
+      } catch {
+        return sendJson(res, 503, { error: 'Unable to reach update server (check internet)' });
+      }
+    }
     return sendJson(res, 400, { error: 'Unknown admin action' });
   }
 
@@ -346,7 +364,10 @@ const server = http.createServer(async (req, res) => {
 
   // Static files from rootfs/www
   const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');
-  const full = path.resolve(WWW_DIR, rel);
+  let full = path.resolve(WWW_DIR, rel);
+  if (full.startsWith(WWW_DIR) && fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+    full = path.join(full, 'index.html');
+  }
   if (!full.startsWith(WWW_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
     res.writeHead(404);
     return res.end('Not found');
@@ -357,7 +378,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`OpenPisoWiFi Simulator running!`);
-  console.log(`  Customer Portal:        http://127.0.0.1:${PORT}/`);
-  console.log(`  Admin Panel (pass=admin): http://127.0.0.1:${PORT}/admin.html`);
+  console.log(`  Customer Portal:          http://127.0.0.1:${PORT}/`);
+  console.log(`  Admin Panel (pass=admin): http://127.0.0.1:${PORT}/admin`);
   console.log(`  Virtual ESP8266 Coinbox:  http://127.0.0.1:${PORT}/sim-coinbox.html`);
 });

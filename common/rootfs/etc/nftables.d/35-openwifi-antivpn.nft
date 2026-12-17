@@ -1,7 +1,7 @@
 # Anti-VPN filter for OpenPisoWiFi (auto-loaded inside table inet fw4)
 # Blocks common VPN & tunnel protocols from customer LANs (OpenVPN, IPSec/IKEv2/L2TP,
 # PPTP/GRE, WireGuard default port, SOCKS/HTTP proxies, and DNS-over-TLS).
-# Toggleable from /admin.html -> Protection Controls.
+# Toggleable from /admin -> Protection Controls.
 
 chain openwifi_anti_vpn {
     type filter hook forward priority filter - 3; policy accept;

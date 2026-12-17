@@ -100,6 +100,8 @@ case "$ACTION" in
 
     _plat="orangepi"
     [ -f /etc/openwifi/platform ] && _plat="$(tr -cd 'a-z0-9-' < /etc/openwifi/platform)"
+    _ver="dev"
+    [ -f /etc/openwifi/version ] && _ver="$(tr -cd 'A-Za-z0-9._-' < /etc/openwifi/version)"
     GPIO_CHIP="gpiochip0"
     COIN_PULSE_PIN=12
     COIN_RELAY_PIN=11
@@ -109,7 +111,7 @@ case "$ACTION" in
     _pc_bool="true"; [ "$COIN_POWERCUT" = "0" ] && _pc_bool="false"
     _ah_bool="true"; [ "$COIN_RELAY_ACTIVE_HIGH" = "0" ] && _ah_bool="false"
 
-    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
@@ -286,6 +288,20 @@ EOF
     _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
     vlan_remove "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to remove VLAN"}'
     json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
+    ;;
+
+  check-update)
+    require_admin
+    _cur="dev"
+    [ -f /etc/openwifi/version ] && _cur="$(tr -cd 'A-Za-z0-9._-' < /etc/openwifi/version)"
+    _raw="$(curl -sf --max-time 8 -H 'User-Agent: OpenPisoWiFi' 'https://api.github.com/repos/gabrieljohnrg01/open-pisowifi/commits/main' 2>/dev/null)"
+    [ -n "$_raw" ] || json_reply "503 Service Unavailable" '{"error":"Unable to reach update server (check WAN internet)"}'
+    _sha="$(printf '%s' "$_raw" | jsonfilter -e '@.sha' 2>/dev/null | cut -c1-7 | tr -cd 'a-f0-9')"
+    _msg="$(printf '%s' "$_raw" | jsonfilter -e '@.commit.message' 2>/dev/null | head -n1 | tr -cd 'A-Za-z0-9 .,:;()/_+-')"
+    [ -n "$_sha" ] || json_reply "502 Bad Gateway" '{"error":"Invalid response from update server"}'
+    _utd="false"
+    [ "$_cur" = "$_sha" ] && _utd="true"
+    json_reply "200 OK" "{\"ok\":true,\"current\":\"${_cur}\",\"latest\":\"${_sha}\",\"up_to_date\":${_utd},\"message\":\"${_msg}\"}"
     ;;
 
   *)
