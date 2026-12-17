@@ -3,10 +3,12 @@
 # Stores active/paused sessions, coin slot state, vouchers, and sales logs
 # using atomic temp-file swaps under /etc/openwifi/data/.
 
-OPENWIFI_DIR="/etc/openwifi"
-DATA_DIR="${OPENWIFI_DIR}/data"
-RUN_DIR="/var/run/openwifi"
-CONFIG_FILE="${OPENWIFI_DIR}/config.json"
+# Paths remain identical on existing router targets unless explicitly overridden.
+# FiberHome can select verified writable mounts without forking shared storage code.
+OPENWIFI_DIR="${OPENWIFI_DIR:-/etc/openwifi}"
+DATA_DIR="${OPENWIFI_DATA_DIR:-${OPENWIFI_DIR}/data}"
+RUN_DIR="${OPENWIFI_RUN_DIR:-/var/run/openwifi}"
+CONFIG_FILE="${OPENWIFI_CONFIG_FILE:-${OPENWIFI_DIR}/config.json}"
 SESSIONS_DIR="${DATA_DIR}/sessions"
 VOUCHERS_DIR="${DATA_DIR}/vouchers"
 SALES_LOG="${DATA_DIR}/sales.csv"
