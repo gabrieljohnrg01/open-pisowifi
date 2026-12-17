@@ -146,8 +146,10 @@ main() {
     while true; do
         tick_sessions
         _tick=$((_tick + 1))
-        # Every 15s (3 * 5s): check WAN internet & coinbox availability
+        # Every 15s (3 * 5s): self-heal captive DNS/nftables + check WAN & coinbox
         if [ $((_tick % 3)) -eq 0 ]; then
+            fw_ensure_table
+            ensure_captive_dns
             check_wan
             check_coinbox
         fi
