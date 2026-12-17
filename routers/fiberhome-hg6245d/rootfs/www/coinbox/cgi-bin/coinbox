@@ -68,7 +68,10 @@ cfg_get() {
 }
 
 SECRET="$(fh_cfg_get coinbox_secret '')"
-if [ -n "$SECRET" ] && [ "${HTTP_X_COINBOX_KEY:-}" != "$SECRET" ]; then
+if [ -z "$SECRET" ]; then
+    json_reply '503 Service Unavailable' '{"error":"Coinbox secret is not configured"}'
+fi
+if [ "${HTTP_X_COINBOX_KEY:-}" != "$SECRET" ]; then
     json_reply '403 Forbidden' '{"error":"Invalid coinbox key"}'
 fi
 
