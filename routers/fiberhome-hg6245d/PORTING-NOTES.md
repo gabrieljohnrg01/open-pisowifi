@@ -1,0 +1,50 @@
+# HG6245D porting notes
+
+## Reuse from common/
+
+| Existing component | Porting decision |
+|---|---|
+| Portal HTML/CSS/JS | Reuse unchanged initially. |
+| Admin HTML/JS | Reuse unchanged initially; test API behavior on target. |
+| Session and voucher file model | Preserve; move persistent data to a verified writable mount. |
+| Coinbox HTTP endpoints and shared-secret header | Preserve request/response contract; hosting and binding are target-specific. |
+| `agent.sh` | Adapt lifecycle and replace OpenWrt-only dependencies before running on FiberHome. |
+| `store.sh` | Audit JSON parsing and persistence dependencies; do not assume native `jsonfilter`. |
+| `firewall.sh` | Replace nftables/firewall4 logic with a target-specific adapter. |
+| `shaping.sh` | Do not enable until kernel and hardware forwarding behavior are measured. |
+| `vlan.sh` | Do not port its DSA/UCI logic. FiberHome VLANs are vendor-managed. |
+| `openwifi-agent` | Replace the `/etc/rc.common`/procd service with a native init-compatible launcher. |
+| `50-openwifi-bootstrap` | Do not run: it changes UCI, DHCP, Wi-Fi, firewall and LAN settings intended for OpenWrt. |
+
+## Known incompatible assumptions in the current router edition
+
+- OpenWrt 24.10, ImageBuilder, UCI, `procd`, `firewall4`, nftables and DSA bridge naming.
+- Interface names `br-lan`, `lan1` etc. are not established on this target.
+- Existing captive-portal nftables rules must not be applied to the Broadcom system.
+- Existing bootstrap sets `10.0.0.1/24`, rewrites DHCP settings and reconfigures wireless. Those actions are unsafe to transplant.
+- Existing tc shaping expects `br-lan`, IFB and HTB classes. The presence of a `tc` binary only confirms userspace command support, not kernel support or packet-path compatibility.
+
+## Runtime architecture target
+
+The first implementation should keep the application plane separate from FiberHome's network-control plane:
+
+1. **Presentation:** shared portal and admin static assets.
+2. **Local API:** small CGI-compatible or equivalent HTTP endpoints implementing the existing portal/admin/coinbox contract.
+3. **State:** file-backed sessions, vouchers and sales logs on verified persistent storage.
+4. **Agent:** one low-memory supervised process for session expiry, heartbeat and WAN checks.
+5. **Network adapter:** narrowly scoped, idempotent firewall operations using dedicated chains only.
+6. **Shaping adapter:** optional capability-gated module, off by default.
+
+A small memory footprint is important: the device reports approximately 208 MiB RAM, with a prior dashboard sample showing around 142 MB in use. The daemon must remain lightweight and avoid a Node.js runtime or database server.
+
+## Required facts before enabling the network adapter
+
+- Actual LAN bridge and the client-facing bridge/VLAN interfaces.
+- Whether clients are bridged or routed through the router CPU.
+- Actual WAN egress interface(s).
+- Current vendor firewall table/chain topology.
+- Whether hardware acceleration bypasses CPU iptables accounting for the relevant traffic.
+- Native HTTP daemon, document-root configuration and CGI support.
+- A supported way to deploy and roll back application files.
+
+Until those are measured, the network adapter must remain non-operative.
