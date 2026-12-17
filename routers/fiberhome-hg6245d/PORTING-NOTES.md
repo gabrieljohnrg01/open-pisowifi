@@ -48,3 +48,19 @@ A small memory footprint is important: the device reports approximately 208 MiB 
 - A supported way to deploy and roll back application files.
 
 Until those are measured, the network adapter must remain non-operative.
+
+## Coinbox adapter progress
+
+A FiberHome-specific CGI handler now lives at
+`routers/fiberhome-hg6245d/rootfs/www/coinbox/cgi-bin/coinbox`.
+It preserves the ESP8266 routes (`/api/coin-slot/state`,
+`/api/coin-payment`, `/api/heartbeat`, and `/api/ota`) and the
+`X-Coinbox-Key` header. It uses a small scalar reader for the limited
+JSON fields used by these endpoints instead of calling `jsonfilter`.
+
+This is source code only. Before deployment, the package must install the
+handler with executable permissions, configure the web server to route the
+four API paths to it, and confirm that `/usr/lib/openwifi/store.sh` plus
+the configured data and runtime directories are present and writable.
+The handler has not yet been validated against the HG6245D's native HTTP
+server or deployed to the router.
