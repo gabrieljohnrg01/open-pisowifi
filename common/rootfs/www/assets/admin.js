@@ -333,30 +333,86 @@
     $('fwFileName').textContent = f ? f.name : 'No file chosen';
   });
 
-  $('btnFlash').addEventListener('click', async () => {
+  $('btnFlash').addEventListener('click', () => {
     const file = $('fwFile').files[0];
     const msg = $('flashMsg');
+    const btn = $('btnFlash');
+    const wrap = $('fwProgressWrap');
+    const bar = $('fwProgressBar');
+    const lbl = $('fwProgressLabel');
+    const pctEl = $('fwProgressPct');
     if (!file) { msg.className = 'msg err'; msg.textContent = 'Select a .bin firmware file first.'; return; }
     if (!confirm(`Flash "${file.name}"? Do not unplug the router while flashing.`)) return;
+
+    const keep = $('fwKeep').checked ? '1' : '0';
+    btn.disabled = true;
     msg.className = 'msg';
-    msg.textContent = 'Uploading and verifying image...';
-    try {
-      const keep = $('fwKeep').checked ? '1' : '0';
-      const res = await fetch(`/cgi-bin/flash?keep=${keep}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/octet-stream',
-        },
-        body: file,
-      });
-      const data = await res.json();
-      msg.className = res.ok ? 'msg' : 'msg err';
-      msg.textContent = res.ok ? data.message : (data.error || 'Flash failed');
-    } catch (e) {
+    msg.textContent = '';
+    wrap.classList.remove('hidden');
+    bar.classList.remove('pulse');
+    bar.style.width = '0%';
+    lbl.textContent = 'Uploading firmware...';
+    pctEl.textContent = '0%';
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/cgi-bin/flash?keep=${keep}`, true);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+
+    xhr.upload.onprogress = (ev) => {
+      if (!ev.lengthComputable) return;
+      const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+      const mbLoaded = (ev.loaded / 1048576).toFixed(1);
+      const mbTotal = (ev.total / 1048576).toFixed(1);
+      bar.style.width = `${pct}%`;
+      pctEl.textContent = `${pct}%`;
+      if (pct < 100) {
+        lbl.textContent = `Uploading firmware (${mbLoaded} / ${mbTotal} MB)...`;
+      } else {
+        lbl.textContent = 'Verifying image with sysupgrade -T...';
+        bar.classList.add('pulse');
+      }
+    };
+
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+      if (xhr.status >= 200 && xhr.status < 300) {
+        msg.className = 'msg';
+        msg.textContent = data.message || 'Image verified! Flashing and rebooting...';
+        bar.classList.add('pulse');
+        let sec = 90;
+        const tick = setInterval(() => {
+          sec--;
+          const p = Math.min(100, Math.round(((90 - sec) / 90) * 100));
+          bar.style.width = `${p}%`;
+          pctEl.textContent = `${p}%`;
+          lbl.textContent = sec > 0
+            ? `Flashing & rebooting router — do not unplug (${sec}s)...`
+            : 'Reconnecting to router...';
+          if (sec <= 0) {
+            clearInterval(tick);
+            window.location.reload();
+          }
+        }, 1000);
+      } else {
+        bar.classList.remove('pulse');
+        wrap.classList.add('hidden');
+        btn.disabled = false;
+        msg.className = 'msg err';
+        msg.textContent = data.error || `Flash failed (HTTP ${xhr.status})`;
+      }
+    };
+
+    xhr.onerror = () => {
+      bar.classList.remove('pulse');
+      wrap.classList.add('hidden');
+      btn.disabled = false;
       msg.className = 'msg err';
-      msg.textContent = e.message;
-    }
+      msg.textContent = 'Upload interrupted — check connection to router.';
+    };
+
+    xhr.send(file);
   });
 
   document.addEventListener('click', async (e) => {
