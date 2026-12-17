@@ -6,7 +6,7 @@ section() {
     printf '\n===== %s =====\n' "$1"
 }
 
-run_if_present() {
+run_command() {
     _name="$1"
     shift
     if command -v "$_name" >/dev/null 2>&1; then
@@ -25,31 +25,31 @@ uname -a 2>&1
 [ -r /proc/meminfo ] && grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached):' /proc/meminfo 2>/dev/null
 
 section "FILESYSTEMS AND STORAGE"
-run_if_present df df -k
-run_if_present mount mount
+run_command df df -k
+run_command mount mount
 
 section "NETWORK INTERFACES"
-run_if_present ip ip -brief link
-run_if_present ipaddr ip addr show
-run_if_present ifconfig ifconfig -a
-run_if_present brctl brctl show
+run_command ip ip -brief link
+run_command ip ip addr show
+run_command ifconfig ifconfig -a
+run_command brctl brctl show
 
 section "ROUTES AND NEIGHBORS"
-run_if_present iproute ip route show
-run_if_present route route -n
+run_command ip ip route show
+run_command route route -n
 [ -r /proc/net/route ] && cat /proc/net/route
 [ -r /proc/net/arp ] && cat /proc/net/arp
 
 section "FIREWALL READ-ONLY SNAPSHOT"
-run_if_present iptables iptables -S
-run_if_present iptables-nat iptables -t nat -S
-run_if_present ebtables ebtables -L
+run_command iptables iptables -S
+run_command iptables iptables -t nat -S
+run_command ebtables ebtables -L
 
 section "KERNEL MODULES"
 [ -r /proc/modules ] && cat /proc/modules
 
 section "LISTENING SOCKETS"
-run_if_present netstat netstat -lnt
+run_command netstat netstat -lnt
 [ -r /proc/net/tcp ] && {
     printf '\n--- /proc/net/tcp ---\n'
     cat /proc/net/tcp
