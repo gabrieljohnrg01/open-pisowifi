@@ -1,0 +1,14 @@
+# OpenPisoWiFi FiberHome HG6245D runtime configuration template.
+# This file is documentation only. Do not source it until values are verified.
+#
+# OPENWIFI_DATA_DIR=
+# FH_LAN_BRIDGE=
+# FH_CLIENT_INGRESS_INTERFACES=
+# FH_WAN_EGRESS_INTERFACE=
+# FH_HTTP_SERVER=
+# FH_CGI_MODE=
+# FH_FIREWALL_BACKEND=iptables
+# FH_SHAPING_ENABLED=0
+#
+# Never populate interface names from guesses or OpenWrt defaults.
+# Keep shaping disabled until kernel and Broadcom forwarding behavior are tested.
