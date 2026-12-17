@@ -56,7 +56,9 @@ A FiberHome-specific CGI handler now lives at
 It preserves the ESP8266 routes (`/api/coin-slot/state`,
 `/api/coin-payment`, `/api/heartbeat`, and `/api/ota`) and the
 `X-Coinbox-Key` header. It uses a small scalar reader for the limited
-JSON fields used by these endpoints instead of calling `jsonfilter`.
+JSON fields used by these endpoints instead of calling `jsonfilter`. The
+handler now fails closed with HTTP 503 if `coinbox_secret` is missing or
+empty, and rejects requests with a mismatched `X-Coinbox-Key` using HTTP 403.
 
 The shared `store.sh` now supports optional path overrides while retaining
 the existing defaults for all current targets:
@@ -73,8 +75,9 @@ persisted by this source change.
 
 A host-side smoke test has been added:
 `sh test/fiberhome-coinbox-smoke.sh` (run from the repository root).
-It exercises state, payment, shared-secret rejection, heartbeat recording,
-and malformed payment input using a temporary mock store.
+It exercises state, payment persistence through the actual shared
+`store.sh`, missing/wrong secret rejection, heartbeat recording, and
+malformed payment input using temporary directories.
 
 This is still source code only. The smoke test does not emulate the HG6245D
 HTTP server, filesystem permissions, BusyBox/ash behavior, or router
