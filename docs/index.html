@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenPisoWiFi — Free &amp; Open-Source Piso WiFi System</title>
+  <meta name="description" content="100% open-source, self-hosted Piso WiFi captive portal firmware built on OpenWrt 24.10 for Orange Pi and supported routers. No license fees.">
+  <link rel="icon" type="image/svg+xml" href="./logo.svg">
+  <style>
+    :root {
+      --bg: #050a18;
+      --bg2: #0b132b;
+      --card: rgba(15, 23, 42, 0.72);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --blue: #0ea5e9;
+      --purple: #8b5cf6;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 480px at 15% -10%, rgba(14, 165, 233, 0.22), transparent 60%),
+        radial-gradient(700px 420px at 85% 5%, rgba(139, 92, 246, 0.18), transparent 60%),
+        linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+    /* Nav */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(5, 10, 24, 0.76);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 66px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 800;
+      font-size: 1.18rem;
+      letter-spacing: -0.02em;
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+    }
+    .brand .accent {
+      background: linear-gradient(90deg, var(--cyan), #818cf8);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.32);
+    }
+    .btn-primary:hover { box-shadow: 0 12px 28px rgba(14, 165, 233, 0.45); }
+    .btn-ghost {
+      background: rgba(15, 23, 42, 0.7);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-ghost:hover { border-color: rgba(56, 189, 248, 0.5); }
+    .btn-sm { padding: 9px 14px; font-size: 0.85rem; border-radius: 10px; }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 56px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      margin-bottom: 20px;
+    }
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .hero h1 {
+      margin: 0 auto 16px;
+      max-width: 760px;
+      font-size: clamp(2.1rem, 5vw, 3.35rem);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      font-weight: 850;
+    }
+    .hero h1 .grad {
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero p {
+      margin: 0 auto 28px;
+      max-width: 620px;
+      color: var(--muted);
+      font-size: 1.06rem;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 22px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .trust-row span { display: inline-flex; align-items: center; gap: 6px; }
+    .trust-row svg { width: 15px; height: 15px; color: var(--green); }
+
+    /* Sections */
+    section { padding: 44px 0; }
+    .sec-head { text-align: center; margin-bottom: 30px; }
+    .sec-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.45rem, 3vw, 2rem);
+      letter-spacing: -0.02em;
+    }
+    .sec-head p { margin: 0; color: var(--muted); font-size: 0.96rem; }
+
+    /* Download Cards */
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--cyan);
+      flex-shrink: 0;
+    }
+    .card-icon.purple {
+      background: rgba(139, 92, 246, 0.15);
+      border-color: rgba(139, 92, 246, 0.32);
+      color: #a78bfa;
+    }
+    .tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      white-space: nowrap;
+    }
+    .card h3 { margin: 0; font-size: 1.2rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .spec-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 7px;
+      font-size: 0.87rem;
+      color: #cbd5e1;
+    }
+    .spec-list li { display: flex; align-items: center; gap: 8px; }
+    .spec-list li::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--cyan);
+      flex-shrink: 0;
+    }
+    .dl-actions {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .release-bar {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .release-bar a { color: var(--cyan); text-decoration: underline; }
+
+    /* Features Grid */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .feat {
+      background: rgba(15, 23, 42, 0.56);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .feat h4 { margin: 12px 0 6px; font-size: 1rem; }
+    .feat p { margin: 0; color: var(--muted); font-size: 0.87rem; }
+
+    /* Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.88rem;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff;
+    }
+    code {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.84em;
+      color: #7dd3fc;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      margin-top: 28px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    footer a { color: var(--cyan); }
+
+    @media (max-width: 820px) {
+      .dl-grid, .feat-grid, .steps { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .hero { padding: 48px 0 36px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="wrap nav-inner">
+      <a href="#" class="brand">
+        <img src="./logo.svg" alt="Open-PisoWiFi">
+        <span>Open<span class="accent">PisoWiFi</span></span>
+      </a>
+      <div class="nav-links">
+        <a href="#downloads">Downloads</a>
+        <a href="#features">Features</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="https://github.com/gabrieljohnrg01/open-pisowifi" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <a href="#downloads" class="btn btn-primary btn-sm">Download</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="wrap">
+      <div class="pill"><span class="pill-dot"></span> OpenWrt 24.10.5 &bull; 100% Free &amp; Open Source</div>
+      <h1>Self-Hosted <span class="grad">Piso WiFi</span> Firmware with Zero License Fees</h1>
+      <p>Turn an Orange Pi or supported OpenWrt router into a fast, modern coin-operated Wi-Fi hotspot with captive portal auto-popup, Anti-VPN, Anti-Tether, and live speed control.</p>
+      <div class="hero-cta">
+        <a href="#downloads" class="btn btn-primary">Download Firmware</a>
+        <a href="https://github.com/gabrieljohnrg01/open-pisowifi" target="_blank" rel="noopener" class="btn btn-ghost">View Source on GitHub</a>
+      </div>
+      <div class="trust-row">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> No cloud lock-in</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Instant captive popup</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Anti-VPN &amp; Anti-Tether</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Admin &amp; Operator roles</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="downloads">
+      <div class="sec-head">
+        <h2>Download Firmware</h2>
+        <p>Pick the build that matches your hardware. All images are compiled automatically via GitHub Actions.</p>
+      </div>
+
+      <div class="dl-grid">
+        <article class="card">
+          <div class="card-top">
+            <div class="card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+                <rect x="4" y="4" width="16" height="16" rx="2"/>
+                <rect x="9" y="9" width="6" height="6"/>
+                <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>
+              </svg>
+            </div>
+            <span class="tag">SD Card (.img.gz)</span>
+          </div>
+          <h3>Orange Pi Edition</h3>
+          <p>Ready-to-flash microSD image for Orange Pi One, PC, Zero, Zero 2, Zero 3, and PC 2.</p>
+          <ul class="spec-list">
+            <li>Direct GPIO coin acceptor (Allan Universal 5ms debounce)</li>
+            <li>Configurable GPIO pins &amp; relay power-cut in Admin UI</li>
+            <li>Plug-and-play USB-to-LAN (RTL8152, ASIX, AX88179)</li>
+            <li>Built-in Check for Updates from <code>/admin</code></li>
+          </ul>
+          <div class="dl-actions">
+            <a id="dlOpi" href="https://github.com/gabrieljohnrg01/open-pisowifi/releases" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Download Orange Pi Image</a>
+            <a href="https://github.com/gabrieljohnrg01/open-pisowifi/actions/workflows/build-orangepi.yml" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">CI Builds</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <div class="card-icon purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+                <rect x="2" y="14" width="20" height="6" rx="2"/>
+                <path d="M6 17h.01M10 17h.01M6 14V6M18 14v-3"/>
+                <path d="M15.5 8.5a3.5 3.5 0 0 1 5 0"/>
+              </svg>
+            </div>
+            <span class="tag">Sysupgrade (.bin)</span>
+          </div>
+          <h3>Router Edition — Ruijie RG-EW1200G PRO</h3>
+          <p>Clean OpenWrt 24.10.5 <code>sysupgrade.bin</code> for Ruijie RG-EW1200G PRO v1.1 + wireless ESP8266 coinbox.</p>
+          <ul class="spec-list">
+            <li>Dual-band Wi-Fi hotspot out of the box (2.4G + 5G)</li>
+            <li>Wireless ESP8266 NodeMCU coinbox firmware included</li>
+            <li>Live progress bar <code>.bin</code> updater with <code>sysupgrade -T</code></li>
+            <li>Multi-VLAN sub-vendo support &amp; hardware-tuned NAT</li>
+          </ul>
+          <div class="dl-actions">
+            <a id="dlRuijie" href="https://github.com/gabrieljohnrg01/open-pisowifi/releases" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Download Ruijie .bin</a>
+            <a id="dlCoinbox" href="https://github.com/gabrieljohnrg01/open-pisowifi/actions/workflows/build-router-ruijie-ew1200g-pro.yml" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">ESP8266 / CI Builds</a>
+          </div>
+        </article>
+      </div>
+
+      <p id="releaseInfo" class="release-bar">
+        Latest builds &amp; release archives are hosted on
+        <a href="https://github.com/gabrieljohnrg01/open-pisowifi/releases" target="_blank" rel="noopener">GitHub Releases</a>
+        and
+        <a href="https://github.com/gabrieljohnrg01/open-pisowifi/actions" target="_blank" rel="noopener">GitHub Actions</a>.
+      </p>
+    </section>
+
+    <section id="features">
+      <div class="sec-head">
+        <h2>Built for Real Piso WiFi Operations</h2>
+        <p>Lightweight POSIX shell &amp; nftables engine — fast on 16 MB routers and low-power SBCs.</p>
+      </div>
+      <div class="feat-grid">
+        <div class="feat">
+          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg></div>
+          <h4>Instant Captive Popup</h4>
+          <p>RFC 8910 DHCP Option 114 + self-healing wildcard DNS triggers "Sign in to network" immediately on Android &amp; iOS.</p>
+        </div>
+        <div class="feat">
+          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h4>Anti-VPN &amp; Anti-Tether</h4>
+          <p>Blocks hotspot sharing (TTL rules), VPN tunnels (OpenVPN, WireGuard, IPSec, PPTP, SOCKS), and optional Adult DNS shield.</p>
+        </div>
+        <div class="feat">
+          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <h4>Pause, Resume &amp; Vouchers</h4>
+          <p>Customers can pause/resume remaining time, redeem one-time vouchers, and view live countdowns on a sleek mobile UI.</p>
+        </div>
+        <div class="feat">
+          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+          <h4>Per-Rate Speed Limiter</h4>
+          <p>Custom Peso rates with individual download/upload caps (Mbps) and optional data limits enforced via Linux HTB + IFB.</p>
+        </div>
+        <div class="feat">
+          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+          <h4>Admin &amp; Operator Roles</h4>
+          <p>Full Admin control plus a restricted Operator login for staff to check 24h/Monthly/Total earnings and manage vouchers.</p>
+        </div>
+        <div class="feat">
+          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4M8 3v4M2 11h20"/></svg></div>
+          <h4>Coinbox &amp; WAN Guard</h4>
+          <p>Automatically disables "Insert Coin" when WAN internet or the coinbox is offline so customers never lose coins.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="sec-head">
+        <h2>Quick Start</h2>
+        <p>Go from download to a working Piso WiFi hotspot in minutes.</p>
+      </div>
+      <div class="steps">
+        <div class="card">
+          <span class="step-num">1</span>
+          <h3>Flash the Firmware</h3>
+          <p>Write the Orange Pi <code>.img.gz</code> to a microSD card (Rufus / BalenaEtcher), or flash the Ruijie <code>sysupgrade.bin</code> with <strong>Keep settings unchecked</strong>.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">2</span>
+          <h3>Connect WAN &amp; Coinbox</h3>
+          <p>Plug your ISP modem into WAN, connect your AP/LAN port (or join the built-in <code>OpenPisoWiFi-XXXX</code> Wi-Fi), and wire your coin acceptor or ESP8266 coinbox.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">3</span>
+          <h3>Open Admin Panel</h3>
+          <p>Visit <code>http://10.0.0.1/admin</code> and sign in with default <code>admin</code> / <code>admin</code> (or <code>operator</code> / <code>operator</code>), then change your passwords and set your rates.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      OpenPisoWiFi &bull; 100% Open Source on <a href="https://github.com/gabrieljohnrg01/open-pisowifi" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+
+  <script>
+    (async () => {
+      try {
+        const res = await fetch('https://api.github.com/repos/gabrieljohnrg01/open-pisowifi/releases/latest');
+        if (!res.ok) return;
+        const rel = await res.json();
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const opi = assets.find((a) => /orangepi.*\.img\.gz$/i.test(a.name));
+        const ruijie = assets.find((a) => /ruijie.*sysupgrade\.bin$/i.test(a.name));
+        const coinbox = assets.find((a) => /coinbox.*\.bin$/i.test(a.name));
+        if (opi) {
+          const el = document.getElementById('dlOpi');
+          el.href = opi.browser_download_url;
+          el.textContent = `Download ${rel.tag_name} (.img.gz)`;
+        }
+        if (ruijie) {
+          const el = document.getElementById('dlRuijie');
+          el.href = ruijie.browser_download_url;
+          el.textContent = `Download ${rel.tag_name} (.bin)`;
+        }
+        if (coinbox) {
+          const el = document.getElementById('dlCoinbox');
+          el.href = coinbox.browser_download_url;
+          el.textContent = 'Download ESP8266 Coinbox .bin';
+        }
+        if (rel.tag_name) {
+          document.getElementById('releaseInfo').innerHTML =
+            `Latest release: <strong>${rel.tag_name}</strong> &bull; <a href="${rel.html_url}" target="_blank" rel="noopener">Release notes &amp; checksums</a>`;
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
