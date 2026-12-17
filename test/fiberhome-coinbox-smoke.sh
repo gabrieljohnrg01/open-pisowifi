@@ -57,6 +57,12 @@ assert_contains "$response" '"total_pesos":5'
 response="$(invoke GET /api/coin-slot/state '' wrongkey)"
 assert_contains "$response" '403 Forbidden'
 
+# Missing secret must fail closed rather than expose an unauthenticated API.
+printf '%s\n' '{"slot_timeout_sec":60}' > "$TMP/config.json"
+response="$(invoke GET /api/coin-slot/state '' testkey)"
+assert_contains "$response" '503 Service Unavailable'
+printf '%s\n' '{"coinbox_secret":"testkey","slot_timeout_sec":60}' > "$TMP/config.json"
+
 # Heartbeat must be recorded under the shared store's configured RUN_DIR.
 response="$(invoke POST /api/heartbeat '{"deviceId":"test-node","fw":"1.0.0","rssi":-55}' testkey)"
 assert_contains "$response" '"ok":true'
@@ -66,4 +72,4 @@ assert_contains "$response" '"ok":true'
 response="$(invoke POST /api/coin-payment '{"pesos":"bad"}' testkey)"
 assert_contains "$response" '400 Bad Request'
 
-echo "PASS: actual shared store, state, payment, secret rejection, heartbeat, malformed payment"
+echo "PASS: actual shared store, state, payment, secret enforcement, heartbeat, malformed payment"
