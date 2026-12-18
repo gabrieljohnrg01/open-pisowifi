@@ -12,4 +12,4 @@ LICENSE_DAYS = "365"
 [[d1_databases]]
 binding = "DB"
 database_name = "open-pisowifi-licenses"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "8a04029c-71d2-48bf-bf67-e82b5a6842b2"
