@@ -43,7 +43,7 @@ const state = {
     active: process.env.SIM_LICENSED === '1',
     expired: false,
     plan: 'yearly',
-    hw_id: 'OPW-SIM0-1234-ABCD',
+    hw_id: 'OPW-5100-1234-ABCD',
     operator: process.env.SIM_LICENSED === '1' ? 'Demo Operator' : '',
     issued_at: process.env.SIM_LICENSED === '1' ? Math.floor(Date.now() / 1000) : 0,
     expires_at: process.env.SIM_LICENSED === '1' ? Math.floor(Date.now() / 1000) + 365 * 86400 : 0,
