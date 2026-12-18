@@ -18,6 +18,8 @@ Run OpenPisoWiFi as an additive application layer on the existing Brazilian Fibe
 
 See [Brazilian firmware baseline](firmware-reference/BRAZILIAN-FIRMWARE-BASELINE.md).
 
+The overlay staging script writes a directory/archive under `build/` (or a path supplied as its first argument). It does not produce a vendor firmware image.
+
 ## Native application layer in this branch
 
 - `rootfs/usr/lib/openwifi/fiberhome-platform.sh`: platform, storage, interface and capability helpers.
@@ -26,7 +28,8 @@ See [Brazilian firmware baseline](firmware-reference/BRAZILIAN-FIRMWARE-BASELINE
 - `rootfs/etc/init.d/openwifi-native`: optional init entry point, disabled unless an explicit root-owned config enables it.
 - `rootfs/etc/openwifi/fiberhome.conf.example`: safe disabled-by-default configuration template.
 - `tools/compatibility-audit.sh`: read-only runtime audit for a future authorized shell session.
-- `test/fiberhome-native-smoke.sh`: host-side POSIX shell test.
+- `tools/build-native-overlay.sh`: stages a separate application overlay containing the native agent and shared static portal/admin UI.
+- `test/fiberhome-native-smoke.sh` and `test/fiberhome-overlay-build-smoke.sh`: host-side POSIX tests.
 
 The agent does **not** change firewall rules, DHCP, bridges, VLANs, Wi-Fi, routing, GPON or the vendor web server. The init script is not linked into the vendor boot sequence.
 
