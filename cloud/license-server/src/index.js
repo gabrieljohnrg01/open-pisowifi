@@ -167,7 +167,7 @@ export default {
         service: 'open-pisowifi-license',
         plan: 'yearly',
         days_per_credit: Number(env.LICENSE_DAYS || 365),
-        price_php: Number(env.CREDIT_PRICE_PHP || 300),
+        price_php: Number(env.CREDIT_PRICE_PHP || 100),
       });
     }
 
@@ -254,7 +254,7 @@ export default {
         }));
         return json({
           ok: true,
-          price_php: Number(env.CREDIT_PRICE_PHP || 300),
+          price_php: Number(env.CREDIT_PRICE_PHP || 100),
           operator: { id: op.id, name: op.name, email: op.email, credits: op.credits, api_key: op.api_key },
           licenses,
           ledger: ledgerRows.results || [],
@@ -270,7 +270,7 @@ export default {
         const note = String(body.note || '').trim().slice(0, 120);
         if (credits < 1 || credits > 500) return json({ error: 'Credits must be between 1 and 500' }, 400);
         if (refNo.length < 4) return json({ error: 'Payment reference number is required' }, 400);
-        const unitPhp = Number(env.CREDIT_PRICE_PHP || 300);
+        const unitPhp = Number(env.CREDIT_PRICE_PHP || 100);
         const amountPhp = credits * unitPhp;
         const id = `ord_${randomHex(6)}`;
         const now = nowSec();

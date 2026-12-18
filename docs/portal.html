@@ -219,7 +219,7 @@
           <div class="pkg" data-qty="10"><strong>10 Credits</strong><span>10 Devices / 1 Year</span></div>
         </div>
         <div class="pay-note" id="paySummary">
-          Selected: <strong>1 Credit</strong> &bull; Total: <strong id="payTotal">PHP 300</strong>. Send payment and enter your transaction reference below — credits are added once approved.
+          Selected: <strong>1 Credit</strong> &bull; Total: <strong id="payTotal">PHP 100</strong>. Send payment and enter your transaction reference below — credits are added once approved.
         </div>
         <div class="row">
           <div class="field" style="max-width:130px;"><label>Credits</label><input id="ordCredits" type="number" min="1" max="500" value="1"></div>
@@ -285,7 +285,7 @@
       const $ = (id) => document.getElementById(id);
       const fmtDate = (ts) => ts ? new Date(ts * 1000).toISOString().slice(0, 10) : '-';
 
-      let unitPricePhp = 300;
+      let unitPricePhp = 100;
       let opKey = sessionStorage.getItem('opw_op_key') || '';
       let superKey = sessionStorage.getItem('opw_super_key') || '';
 
@@ -332,7 +332,7 @@
 
       async function loadOperator() {
         const d = await api('/api/operator/me', 'GET', null, opKey);
-        unitPricePhp = d.price_php || 300;
+        unitPricePhp = d.price_php || 100;
         updatePaySummary();
         $('authView').classList.add('hidden');
         $('superView').classList.add('hidden');

@@ -5,6 +5,7 @@ compatibility_date = "2026-01-01"
 [vars]
 ISSUER = "OpenPisoWiFi"
 LICENSE_DAYS = "365"
+CREDIT_PRICE_PHP = "100"
 
 # Create your D1 database once with:
 #   npx wrangler d1 create open-pisowifi-licenses
