@@ -44,6 +44,22 @@ Keep the vendor control plane intact and add a separate OpenPisoWiFi application
 
 The agent does not invoke UCI, procd, nftables, iptables, ifup/ifdown, or any network mutation. It currently provides state maintenance only; it does not yet enforce captive portal restrictions or per-client speed limits.
 
+## Confirmed Brazilian web-stack findings (offline extraction, 2026-12-18)
+
+The extracted Brazilian application tree is available under `app/bin` and contains:
+
+- `webs` and `runWeb.sh`; the launcher starts `./webs -L 3 -M 1 -S 100 -m all` from the app/bin working directory.
+- `web/` is the vendor static/dynamic ASP document tree, with pages under `application/`, `internet/`, `management/`, `state/`, `wireless/`, and other vendor sections.
+- Sample ASP pages invoke server-side functions such as `getCfgGeneral()`, `wirelessBasicSync()`, and `setLanSync()`.
+- Vendor forms post to built-in routes such as `/goform/wirelessBasic` and `/goform/setLan`.
+- The `webs` executable contains strings for `websFormHandler`, `websAspRequest`, `websAspDefine`, `/goform`, and `/cgi-bin`. This confirms compiled form/ASP/CGI-related machinery, but does not establish a filesystem CGI mapping or prove arbitrary CGI execution is enabled.
+- No standalone `.cgi` files or CGI directory were found in the extracted app tree during the current scan.
+- Rootfs BusyBox is present. The inspected BusyBox strings expose `awk`, `base64`, `cut`, `grep`, `md5sum`, `mount`, `nc`, `sed`, and `sha256sum`; they did not confirm an `httpd` applet. This string scan is provisional; runtime `busybox --list` output is authoritative.
+
+### Integration consequence
+
+Do not modify `webs`, replace the vendor webroot, or register guessed `/goform` handlers. Keep OpenPisoWiFi's HTTP backend marked unconfigured until the CGI mapping or a safe independent listener is demonstrated. The next implementation task is to identify the server's route/configuration mechanism or validate a separate listener on the live router. The existing overlay remains staging-only; it is not installable firmware.
+
 ## Storage
 
 `/fhconf/data/openwifi` is a candidate application home only because `/fhconf/data` appears in the firmware strings. Its mount, persistence across reboot, write permissions and available free space are not yet verified. The native runtime must remain disabled until these are confirmed on the live unit.
