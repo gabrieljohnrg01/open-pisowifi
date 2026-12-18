@@ -44,7 +44,7 @@ fh_busybox_has() {
 }
 
 fh_storage_status() {
-    printf 'candidate_home=%s\n' "$FH_HOMe"
+    printf 'candidate_home=%s\n' "$FH_HOME"
     if [ -d "$FH_HOME" ]; then
         printf 'candidate_home_exists=yes\n'
         [ -w "$FH_HOME" ] && printf 'candidate_home_writable=yes\n' || printf 'candidate_home_writable=no\n'
