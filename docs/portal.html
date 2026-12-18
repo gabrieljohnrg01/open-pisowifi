@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OpenPisoWiFi — Operator Portal &amp; Credits</title>
+  <title>OpenPisoWiFi — Login &amp; Register</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <style>
     :root {
@@ -72,7 +72,7 @@
     }
     .row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
 
-    .kpi-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
     .kpi-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; }
     .kpi-label { font-size:.78rem; color:var(--muted); font-weight:600; }
     .kpi-val { font-size:1.7rem; font-weight:800; color:var(--cyan); margin-top:2px; }
@@ -125,31 +125,24 @@
   <main class="wrap">
     <!-- Auth Gate -->
     <section id="authView" class="card auth-box">
-      <h2>Operator Portal</h2>
-      <p class="sub">Sign in or register to buy yearly credits (1 Credit = 1 Year) and manage your Piso WiFi devices.</p>
+      <h2>Login &amp; Register</h2>
+      <p class="sub">Sign in or create an account to buy yearly credits (PHP 100 / year) and register your Piso WiFi devices.</p>
       <div class="tabs">
-        <button class="tab active" data-auth-tab="login">Sign In</button>
+        <button class="tab active" data-auth-tab="login">Login</button>
         <button class="tab" data-auth-tab="register">Register</button>
-        <button class="tab" data-auth-tab="apikey">API Key</button>
-        <button class="tab" data-auth-tab="super">Super-Admin</button>
       </div>
 
       <div id="paneLogin">
         <div class="field"><label>Email</label><input id="loginEmail" type="email" placeholder="you@example.com"></div>
         <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Password"></div>
-        <button id="btnLogin" class="btn" style="width:100%;">Sign In</button>
+        <button id="btnLogin" class="btn" style="width:100%;">Login</button>
       </div>
 
       <div id="paneRegister" class="hidden">
         <div class="field"><label>Full Name / Shop Name</label><input id="regName" type="text" placeholder="Juan Dela Cruz WiFi"></div>
         <div class="field"><label>Email</label><input id="regEmail" type="email" placeholder="you@example.com"></div>
         <div class="field"><label>Password (min 6 chars)</label><input id="regPass" type="password" placeholder="Create password"></div>
-        <button id="btnRegister" class="btn" style="width:100%;">Create Operator Account</button>
-      </div>
-
-      <div id="paneApikey" class="hidden">
-        <div class="field"><label>Operator API Key</label><input id="apiKeyInput" type="password" placeholder="opk_..."></div>
-        <button id="btnApiKeyLogin" class="btn" style="width:100%;">Continue with API Key</button>
+        <button id="btnRegister" class="btn" style="width:100%;">Register</button>
       </div>
 
       <div id="paneSuper" class="hidden">
@@ -170,13 +163,6 @@
         <div class="kpi-card">
           <div class="kpi-label">Active Licensed Devices</div>
           <div class="kpi-val" id="kpiDevices">0</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Operator API Key (for Online Router Activation)</div>
-          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
-            <code id="myApiKey" style="overflow:hidden;text-overflow:ellipsis;">opk_...</code>
-            <button id="btnCopyKey" class="btn btn-ghost btn-sm">Copy</button>
-          </div>
         </div>
       </div>
 
@@ -308,7 +294,7 @@
           document.querySelectorAll('[data-auth-tab]').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
           const t = btn.dataset.authTab;
-          ['Login', 'Register', 'Apikey', 'Super'].forEach((n) => {
+          ['Login', 'Register', 'Super'].forEach((n) => {
             $('pane' + n).classList.toggle('hidden', n.toLowerCase() !== t);
           });
           $('authMsg').textContent = '';
@@ -343,8 +329,6 @@
         const activeCount = (d.licenses || []).filter((l) => l.expires_at > now).length;
         $('kpiCredits').textContent = d.operator.credits;
         $('kpiDevices').textContent = activeCount;
-        $('myApiKey').textContent = d.operator.api_key;
-        $('btnCopyKey').dataset.copy = d.operator.api_key;
 
         $('devBody').innerHTML = (d.licenses || []).length
           ? d.licenses.map((l) => {
@@ -458,21 +442,6 @@
         }
       };
 
-      $('btnApiKeyLogin').onclick = async () => {
-        opKey = $('apiKeyInput').value.trim();
-        $('authMsg').className = 'msg';
-        $('authMsg').textContent = 'Loading account...';
-        try {
-          sessionStorage.setItem('opw_op_key', opKey);
-          await loadOperator();
-        } catch (e) {
-          opKey = '';
-          sessionStorage.removeItem('opw_op_key');
-          $('authMsg').className = 'msg err';
-          $('authMsg').textContent = e.message;
-        }
-      };
-
       $('btnSuperLogin').onclick = async () => {
         superKey = $('superKeyInput').value.trim();
         $('authMsg').className = 'msg';
@@ -571,6 +540,10 @@
         }
       });
 
+      if (window.location.hash === '#super') {
+        ['paneLogin', 'paneRegister'].forEach((id) => $(id).classList.add('hidden'));
+        $('paneSuper').classList.remove('hidden');
+      }
       if (opKey) loadOperator().catch(() => {});
       else if (superKey) loadSuper().catch(() => {});
     })();
