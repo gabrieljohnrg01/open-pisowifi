@@ -9,6 +9,27 @@ CREATE TABLE IF NOT EXISTS operators (
   api_key TEXT UNIQUE NOT NULL,
   credits INTEGER NOT NULL DEFAULT 0 CHECK (credits >= 0),
   active INTEGER NOT NULL DEFAULT 1,
+  email_verified INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  role TEXT NOT NULL,
+  operator_id TEXT DEFAULT '',
+  email TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS verification_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  code TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 
@@ -51,6 +72,8 @@ CREATE TABLE IF NOT EXISTS licenses (
   FOREIGN KEY (operator_id) REFERENCES operators(id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_otp_lookup ON verification_codes(email, purpose, used, expires_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ledger_operator ON credit_ledger(operator_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_operator ON credit_orders(operator_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON credit_orders(status, created_at DESC);

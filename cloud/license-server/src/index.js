@@ -1,25 +1,16 @@
 /**
  * OpenPisoWiFi Operator Credits & Yearly Licensing Server (Cloudflare Workers + D1)
- * 1 Credit = 1 Year (365 days) per Hardware ID (HWID), renewable (+365 days).
+ * - 1 Credit = 1 Year (365 days) per Hardware ID (HWID), renewable (+365 days).
+ * - Unified Email + Password login for Operators & Super-Admin (zero #super URL).
+ * - HttpOnly Secure Session Cookies (D1 sessions table) + Brevo 6-digit Email OTP.
  */
 
 import { buildLicensePayload, signForUsign, packOfflineToken, hashPassword, verifyPassword } from './crypto.js';
 import { CONSOLE_HTML } from './ui.js';
 
 const HWID_RE = /^OPW-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/;
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    },
-  });
-}
+const SESSION_TTL_SEC = 7 * 86400; // 7 days
+const OTP_TTL_SEC = 10 * 60;       // 10 minutes
 
 function nowSec() {
   return Math.floor(Date.now() / 1000);
@@ -31,9 +22,58 @@ function randomHex(bytesLen) {
   return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function randomOtp6() {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(buf[0] % 1000000).padStart(6, '0');
+}
+
+function resolveCorsOrigin(req, env) {
+  const origin = req.headers.get('Origin') || '';
+  const allowed = [
+    env.ALLOWED_ORIGIN || 'https://open-pisowifi.pages.dev',
+    'http://127.0.0.1:8080',
+    'http://localhost:8080',
+  ];
+  if (allowed.includes(origin) || /^https:\/\/[a-z0-9-]+\.open-pisowifi\.pages\.dev$/.test(origin)) {
+    return origin;
+  }
+  return env.ALLOWED_ORIGIN || 'https://open-pisowifi.pages.dev';
+}
+
+function json(req, env, data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': resolveCorsOrigin(req, env),
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Vary': 'Origin',
+      ...extraHeaders,
+    },
+  });
+}
+
 function getBearer(req) {
   const h = req.headers.get('Authorization') || '';
   return h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+}
+
+function getCookie(req, name) {
+  const raw = req.headers.get('Cookie') || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return '';
+}
+
+function sessionCookieHeader(sid, maxAge = SESSION_TTL_SEC) {
+  return `opw_session=${encodeURIComponent(sid)}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${maxAge}`;
 }
 
 function normHwid(raw) {
@@ -48,29 +88,138 @@ async function readJson(req) {
   }
 }
 
-async function activateOrRenew(env, operator, { hwId, deviceLabel = '', platform = '', renew = false }) {
+async function createSession(env, { role, operatorId = '', email }) {
+  const sid = randomHex(32);
+  const now = nowSec();
+  await env.DB.prepare(
+    'INSERT INTO sessions (id, role, operator_id, email, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(sid, role, operatorId, email, now + SESSION_TTL_SEC, now).run();
+  return sid;
+}
+
+async function getSession(req, env) {
+  const sid = getCookie(req, 'opw_session');
+  if (!sid) return null;
+  const s = await env.DB.prepare('SELECT * FROM sessions WHERE id = ? AND expires_at > ?')
+    .bind(sid, nowSec()).first();
+  return s || null;
+}
+
+async function sendBrevoOtp(env, { toEmail, toName, code, purpose }) {
+  if (!env.BREVO_API_KEY) {
+    return { ok: false, error: 'Email service not configured yet (set BREVO_API_KEY secret in Wrangler)' };
+  }
+  const senderEmail = env.BREVO_SENDER_EMAIL || env.SUPER_ADMIN_EMAIL || 'gabrieljohnrg01@gmail.com';
+  const senderName = env.BREVO_SENDER_NAME || 'OpenPisoWiFi';
+
+  const titles = {
+    login: 'Your OpenPisoWiFi Login Verification Code',
+    register: 'Verify Your OpenPisoWiFi Account',
+    reset: 'OpenPisoWiFi Password Reset Code',
+  };
+  const subject = titles[purpose] || 'OpenPisoWiFi Verification Code';
+  const htmlContent = `
+    <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#0b132b;color:#f1f5f9;border-radius:12px;">
+      <h2 style="margin:0 0 8px;color:#38bdf8;">OpenPisoWiFi</h2>
+      <p style="margin:0 0 16px;color:#cbd5e1;">Hi ${String(toName || 'there').replace(/[<>&]/g, '')},</p>
+      <p style="margin:0 0 16px;color:#cbd5e1;">Use this 6-digit verification code (valid for 10 minutes):</p>
+      <div style="font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;padding:14px;background:#050a18;border:1px solid #38bdf8;border-radius:10px;color:#38bdf8;">${code}</div>
+      <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">If you did not request this code, you can safely ignore this email.</p>
+    </div>`;
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': env.BREVO_API_KEY,
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: toEmail, name: toName || toEmail }],
+      subject,
+      htmlContent,
+    }),
+  });
+
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    return { ok: false, error: `Failed to send verification email (${res.status}): ${txt.slice(0, 120)}` };
+  }
+  return { ok: true };
+}
+
+async function issueOtp(env, { email, name, purpose }) {
+  const now = nowSec();
+  // Invalidate prior unused OTPs for this email + purpose
+  await env.DB.prepare('UPDATE verification_codes SET used = 1 WHERE email = ? AND purpose = ? AND used = 0')
+    .bind(email, purpose).run();
+  const code = randomOtp6();
+  await env.DB.prepare(
+    'INSERT INTO verification_codes (email, purpose, code, attempts, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?, 0, ?)'
+  ).bind(email, purpose, code, now + OTP_TTL_SEC, now).run();
+
+  const sent = await sendBrevoOtp(env, { toEmail: email, toName: name, code, purpose });
+  if (!sent.ok) return sent;
+  return { ok: true };
+}
+
+async function checkOtp(env, { email, purpose, code }) {
+  const now = nowSec();
+  const row = await env.DB.prepare(
+    'SELECT * FROM verification_codes WHERE email = ? AND purpose = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1'
+  ).bind(email, purpose, now).first();
+  if (!row) return { ok: false, error: 'Verification code expired or not found. Request a new code.' };
+  if (row.attempts >= 5) {
+    await env.DB.prepare('UPDATE verification_codes SET used = 1 WHERE id = ?').bind(row.id).run();
+    return { ok: false, error: 'Too many failed attempts. Request a new code.' };
+  }
+  if (String(code || '').trim() !== row.code) {
+    await env.DB.prepare('UPDATE verification_codes SET attempts = attempts + 1 WHERE id = ?').bind(row.id).run();
+    return { ok: false, error: 'Incorrect verification code' };
+  }
+  await env.DB.prepare('UPDATE verification_codes SET used = 1 WHERE id = ?').bind(row.id).run();
+  return { ok: true };
+}
+
+async function resolveOperator(req, env) {
+  const sess = await getSession(req, env);
+  if (sess && sess.role === 'operator' && sess.operator_id) {
+    return env.DB.prepare('SELECT * FROM operators WHERE id = ? AND active = 1').bind(sess.operator_id).first();
+  }
+  const apiKey = getBearer(req);
+  if (apiKey) {
+    return env.DB.prepare('SELECT * FROM operators WHERE api_key = ? AND active = 1').bind(apiKey).first();
+  }
+  return null;
+}
+
+async function isSuperAdmin(req, env) {
+  const sess = await getSession(req, env);
+  if (sess && sess.role === 'super') return true;
+  const tok = getBearer(req);
+  return Boolean(env.SUPER_ADMIN_KEY && tok && tok === env.SUPER_ADMIN_KEY);
+}
+
+async function activateOrRenew(req, env, operator, { hwId, deviceLabel = '', platform = '', renew = false }) {
   if (!HWID_RE.test(hwId)) {
-    return json({ error: 'Invalid Hardware ID format (expected OPW-XXXX-XXXX-XXXX)' }, 400);
+    return json(req, env, { error: 'Invalid Hardware ID format (expected OPW-XXXX-XXXX-XXXX)' }, 400);
   }
   if (!env.LICENSE_PRIVATE_KEY) {
-    return json({ error: 'Server signing key not configured' }, 500);
+    return json(req, env, { error: 'Server signing key not configured' }, 500);
   }
 
   const now = nowSec();
   const days = Math.max(1, Number(env.LICENSE_DAYS || 365));
   const durationSec = days * 86400;
 
-  const existing = await env.DB.prepare(
-    'SELECT * FROM licenses WHERE hw_id = ?'
-  ).bind(hwId).first();
-
+  const existing = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ?').bind(hwId).first();
   if (existing && existing.operator_id !== operator.id) {
-    return json({ error: 'This Hardware ID is already registered to another operator' }, 409);
+    return json(req, env, { error: 'This Hardware ID is already registered to another operator' }, 409);
   }
 
-  // Idempotent retry guard: if already active and NOT explicitly renewing, return existing license
   if (existing && !renew && existing.status === 'active' && existing.expires_at > now) {
-    return json({
+    return json(req, env, {
       ok: true,
       renewed: false,
       already_active: true,
@@ -85,20 +234,17 @@ async function activateOrRenew(env, operator, { hwId, deviceLabel = '', platform
     });
   }
 
-  // Atomic 1-credit deduction (fails safely if credits < 1)
   const deduct = await env.DB.prepare(
     'UPDATE operators SET credits = credits - 1 WHERE id = ? AND active = 1 AND credits >= 1'
   ).bind(operator.id).run();
 
   if (!deduct.meta || deduct.meta.changes < 1) {
-    return json({ error: 'Insufficient credits (1 credit required for 1-year activation/renewal)' }, 402);
+    return json(req, env, { error: 'Insufficient credits (1 credit required for 1-year activation/renewal)' }, 402);
   }
 
-  const updatedOp = await env.DB.prepare('SELECT credits FROM operators WHERE id = ?')
-    .bind(operator.id).first();
+  const updatedOp = await env.DB.prepare('SELECT credits FROM operators WHERE id = ?').bind(operator.id).first();
   const creditsLeft = updatedOp ? updatedOp.credits : 0;
 
-  // Stack remaining days on early renewal; otherwise start from now
   const baseStart = (existing && existing.expires_at > now) ? existing.expires_at : now;
   const expiresAt = baseStart + durationSec;
 
@@ -133,7 +279,7 @@ async function activateOrRenew(env, operator, { hwId, deviceLabel = '', platform
     ).bind(operator.id, creditsLeft, reason, hwId, now),
   ]);
 
-  return json({
+  return json(req, env, {
     ok: true,
     renewed: Boolean(existing),
     already_active: false,
@@ -150,10 +296,11 @@ async function activateOrRenew(env, operator, { hwId, deviceLabel = '', platform
 
 export default {
   async fetch(req, env) {
-    if (req.method === 'OPTIONS') return json({ ok: true });
+    if (req.method === 'OPTIONS') return json(req, env, { ok: true });
 
     const url = new URL(req.url);
     const p = url.pathname;
+    const superEmail = String(env.SUPER_ADMIN_EMAIL || 'gabrieljohnrg01@gmail.com').trim().toLowerCase();
 
     if (p === '/' || p === '/index.html') {
       return new Response(CONSOLE_HTML, {
@@ -162,7 +309,7 @@ export default {
     }
 
     if (p === '/api/health') {
-      return json({
+      return json(req, env, {
         ok: true,
         service: 'open-pisowifi-license',
         plan: 'yearly',
@@ -171,53 +318,148 @@ export default {
       });
     }
 
-    // --- Public Operator Auth (Register / Login for open-pisowifi.pages.dev/portal.html) ---
+    // --- Session Check & Logout ---
+    if (p === '/api/auth/session' && req.method === 'GET') {
+      const s = await getSession(req, env);
+      if (!s) return json(req, env, { authenticated: false });
+      return json(req, env, { authenticated: true, role: s.role, email: s.email });
+    }
+
+    if (p === '/api/auth/logout' && req.method === 'POST') {
+      const sid = getCookie(req, 'opw_session');
+      if (sid) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
+      return json(req, env, { ok: true }, 200, { 'Set-Cookie': sessionCookieHeader('', 0) });
+    }
+
+    // --- Register (Step 1: create unverified account & email 6-digit OTP) ---
     if (p === '/api/auth/register' && req.method === 'POST') {
       const body = await readJson(req);
       const name = String(body.name || '').trim().slice(0, 64);
       const email = String(body.email || '').trim().toLowerCase().slice(0, 96);
       const password = String(body.password || '');
-      if (!name || !email || !email.includes('@')) return json({ error: 'Valid name and email are required' }, 400);
-      if (password.length < 6) return json({ error: 'Password must be at least 6 characters' }, 400);
-      const id = `op_${randomHex(6)}`;
-      const apiKey = `opk_${randomHex(16)}`;
+      if (!name || !email || !email.includes('@')) return json(req, env, { error: 'Valid name and email are required' }, 400);
+      if (email === superEmail) return json(req, env, { error: 'This email is reserved for Super-Admin' }, 409);
+      if (password.length < 6) return json(req, env, { error: 'Password must be at least 6 characters' }, 400);
+
+      const existing = await env.DB.prepare('SELECT id, email_verified FROM operators WHERE email = ?').bind(email).first();
       const pwHash = await hashPassword(password);
       const now = nowSec();
-      try {
+      if (existing) {
+        if (existing.email_verified) return json(req, env, { error: 'An account with that email already exists' }, 409);
+        await env.DB.prepare('UPDATE operators SET name = ?, password_hash = ? WHERE id = ?').bind(name, pwHash, existing.id).run();
+      } else {
+        const id = `op_${randomHex(6)}`;
+        const apiKey = `opk_${randomHex(16)}`;
         await env.DB.prepare(
-          'INSERT INTO operators (id, name, email, password_hash, api_key, credits, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)'
+          'INSERT INTO operators (id, name, email, password_hash, api_key, credits, active, email_verified, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, 0, ?)'
         ).bind(id, name, email, pwHash, apiKey, now).run();
-      } catch {
-        return json({ error: 'An account with that email already exists' }, 409);
       }
-      return json({ ok: true, api_key: apiKey, operator: { id, name, email, credits: 0 } }, 201);
+
+      const sent = await issueOtp(env, { email, name, purpose: 'register' });
+      if (!sent.ok) return json(req, env, { error: sent.error }, 503);
+      return json(req, env, { ok: true, otp_required: true, purpose: 'register', email });
     }
 
+    // --- Unified Login (Step 1: verify password for Super-Admin OR Operator, email 6-digit OTP) ---
     if (p === '/api/auth/login' && req.method === 'POST') {
       const body = await readJson(req);
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
-      if (!email || !password) return json({ error: 'Email and password are required' }, 400);
+      if (!email || !password) return json(req, env, { error: 'Email and password are required' }, 400);
+
+      if (email === superEmail && env.SUPER_ADMIN_KEY && password === env.SUPER_ADMIN_KEY) {
+        const sent = await issueOtp(env, { email, name: 'Super-Admin', purpose: 'login' });
+        if (!sent.ok) return json(req, env, { error: sent.error }, 503);
+        return json(req, env, { ok: true, otp_required: true, purpose: 'login', email });
+      }
+
       const op = await env.DB.prepare('SELECT * FROM operators WHERE email = ? AND active = 1').bind(email).first();
       if (!op || !(await verifyPassword(password, op.password_hash))) {
-        return json({ error: 'Invalid email or password' }, 401);
+        return json(req, env, { error: 'Invalid email or password' }, 401);
       }
-      return json({
-        ok: true,
-        api_key: op.api_key,
-        operator: { id: op.id, name: op.name, email: op.email, credits: op.credits },
+
+      const purpose = op.email_verified ? 'login' : 'register';
+      const sent = await issueOtp(env, { email, name: op.name, purpose });
+      if (!sent.ok) return json(req, env, { error: sent.error }, 503);
+      return json(req, env, { ok: true, otp_required: true, purpose, email });
+    }
+
+    // --- Verify 6-Digit OTP (Step 2: sets HttpOnly session cookie) ---
+    if (p === '/api/auth/verify-otp' && req.method === 'POST') {
+      const body = await readJson(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const purpose = String(body.purpose || 'login').trim();
+      const code = String(body.code || '').trim();
+      if (!email || !code) return json(req, env, { error: 'Email and 6-digit code are required' }, 400);
+
+      const chk = await checkOtp(env, { email, purpose, code });
+      if (!chk.ok) return json(req, env, { error: chk.error }, 401);
+
+      if (email === superEmail) {
+        const sid = await createSession(env, { role: 'super', email });
+        return json(req, env, { ok: true, role: 'super', email }, 200, {
+          'Set-Cookie': sessionCookieHeader(sid),
+        });
+      }
+
+      const op = await env.DB.prepare('SELECT * FROM operators WHERE email = ? AND active = 1').bind(email).first();
+      if (!op) return json(req, env, { error: 'Account not found' }, 404);
+      if (!op.email_verified) {
+        await env.DB.prepare('UPDATE operators SET email_verified = 1 WHERE id = ?').bind(op.id).run();
+      }
+      const sid = await createSession(env, { role: 'operator', operatorId: op.id, email });
+      return json(req, env, { ok: true, role: 'operator', email }, 200, {
+        'Set-Cookie': sessionCookieHeader(sid),
       });
     }
 
-    // --- Device Online Activation API ---
+    // --- Forgot Password (Step 1: send 6-digit reset OTP) ---
+    if (p === '/api/auth/forgot-password' && req.method === 'POST') {
+      const body = await readJson(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) return json(req, env, { error: 'Enter a valid email address' }, 400);
+      if (email === superEmail) {
+        return json(req, env, { error: 'Super-Admin password is managed via Wrangler secret SUPER_ADMIN_KEY' }, 400);
+      }
+      const op = await env.DB.prepare('SELECT id, name, email FROM operators WHERE email = ? AND active = 1').bind(email).first();
+      if (op) {
+        const sent = await issueOtp(env, { email: op.email, name: op.name, purpose: 'reset' });
+        if (!sent.ok) return json(req, env, { error: sent.error }, 503);
+      }
+      // Generic success message so account existence isn't leaked
+      return json(req, env, { ok: true, message: 'If that email is registered, a 6-digit reset code has been sent.' });
+    }
+
+    // --- Forgot Password (Step 2: verify OTP & set new password) ---
+    if (p === '/api/auth/reset-password' && req.method === 'POST') {
+      const body = await readJson(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const code = String(body.code || '').trim();
+      const newPass = String(body.new_password || '');
+      if (!email || !code || newPass.length < 6) {
+        return json(req, env, { error: 'Email, 6-digit code, and new password (min 6 chars) are required' }, 400);
+      }
+      const chk = await checkOtp(env, { email, purpose: 'reset', code });
+      if (!chk.ok) return json(req, env, { error: chk.error }, 401);
+
+      const op = await env.DB.prepare('SELECT id FROM operators WHERE email = ? AND active = 1').bind(email).first();
+      if (!op) return json(req, env, { error: 'Account not found' }, 404);
+      const pwHash = await hashPassword(newPass);
+      await env.DB.batch([
+        env.DB.prepare('UPDATE operators SET password_hash = ?, email_verified = 1 WHERE id = ?').bind(pwHash, op.id),
+        env.DB.prepare('DELETE FROM sessions WHERE operator_id = ?').bind(op.id),
+      ]);
+      return json(req, env, { ok: true, message: 'Password updated! You can now sign in with your new password.' });
+    }
+
+    // --- Device Online Activation API (router / Orange Pi calls with api_key) ---
     if (p === '/api/v1/activate' && req.method === 'POST') {
       const body = await readJson(req);
       const apiKey = String(body.api_key || getBearer(req) || '').trim();
-      if (!apiKey) return json({ error: 'Operator API key required' }, 401);
-      const op = await env.DB.prepare('SELECT * FROM operators WHERE api_key = ? AND active = 1')
-        .bind(apiKey).first();
-      if (!op) return json({ error: 'Invalid or disabled operator API key' }, 401);
-      return activateOrRenew(env, op, {
+      if (!apiKey) return json(req, env, { error: 'Operator API key required' }, 401);
+      const op = await env.DB.prepare('SELECT * FROM operators WHERE api_key = ? AND active = 1').bind(apiKey).first();
+      if (!op) return json(req, env, { error: 'Invalid or disabled operator API key' }, 401);
+      return activateOrRenew(req, env, op, {
         hwId: normHwid(body.hw_id),
         deviceLabel: body.device_label,
         platform: body.platform,
@@ -225,13 +467,10 @@ export default {
       });
     }
 
-    // --- Operator Console API ---
+    // --- Operator Portal API (Cookie session or Bearer API key) ---
     if (p.startsWith('/api/operator/')) {
-      const apiKey = getBearer(req);
-      const op = apiKey
-        ? await env.DB.prepare('SELECT * FROM operators WHERE api_key = ? AND active = 1').bind(apiKey).first()
-        : null;
-      if (!op) return json({ error: 'Invalid operator API key' }, 401);
+      const op = await resolveOperator(req, env);
+      if (!op) return json(req, env, { error: 'Session expired — please sign in again' }, 401);
 
       if (p === '/api/operator/me' && req.method === 'GET') {
         const licRows = await env.DB.prepare(
@@ -252,7 +491,7 @@ export default {
           status: r.status,
           offline_token: packOfflineToken(r.license_payload, r.license_sig),
         }));
-        return json({
+        return json(req, env, {
           ok: true,
           price_php: Number(env.CREDIT_PRICE_PHP || 100),
           operator: { id: op.id, name: op.name, email: op.email, credits: op.credits, api_key: op.api_key },
@@ -268,8 +507,8 @@ export default {
         const method = String(body.payment_method || 'GCash').trim().slice(0, 32);
         const refNo = String(body.reference_no || '').trim().slice(0, 64);
         const note = String(body.note || '').trim().slice(0, 120);
-        if (credits < 1 || credits > 500) return json({ error: 'Credits must be between 1 and 500' }, 400);
-        if (refNo.length < 4) return json({ error: 'Payment reference number is required' }, 400);
+        if (credits < 1 || credits > 500) return json(req, env, { error: 'Credits must be between 1 and 500' }, 400);
+        if (refNo.length < 4) return json(req, env, { error: 'Payment reference number is required' }, 400);
         const unitPhp = Number(env.CREDIT_PRICE_PHP || 100);
         const amountPhp = credits * unitPhp;
         const id = `ord_${randomHex(6)}`;
@@ -277,26 +516,25 @@ export default {
         await env.DB.prepare(
           'INSERT INTO credit_orders (id, operator_id, credits, amount_php, payment_method, reference_no, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(id, op.id, credits, amountPhp, method, refNo, note, 'pending', now).run();
-        return json({ ok: true, order: { id, credits, amount_php: amountPhp, payment_method: method, reference_no: refNo, status: 'pending' } }, 201);
+        return json(req, env, { ok: true, order: { id, credits, amount_php: amountPhp, payment_method: method, reference_no: refNo, status: 'pending' } }, 201);
       }
 
       if (p === '/api/operator/activate' && req.method === 'POST') {
         const body = await readJson(req);
-        return activateOrRenew(env, op, {
+        return activateOrRenew(req, env, op, {
           hwId: normHwid(body.hw_id),
           deviceLabel: body.device_label,
           platform: body.platform,
           renew: Boolean(body.renew),
         });
       }
-      return json({ error: 'Unknown operator endpoint' }, 404);
+      return json(req, env, { error: 'Unknown operator endpoint' }, 404);
     }
 
-    // --- Super-Admin API ---
+    // --- Super-Admin API (Cookie session or Bearer SUPER_ADMIN_KEY) ---
     if (p.startsWith('/api/super/')) {
-      const token = getBearer(req);
-      if (!env.SUPER_ADMIN_KEY || token !== env.SUPER_ADMIN_KEY) {
-        return json({ error: 'Super-Admin authentication required' }, 401);
+      if (!(await isSuperAdmin(req, env))) {
+        return json(req, env, { error: 'Super-Admin authentication required' }, 401);
       }
 
       if (p === '/api/super/operators' && req.method === 'GET') {
@@ -305,36 +543,7 @@ export default {
                   (SELECT COUNT(*) FROM licenses l WHERE l.operator_id = o.id) AS device_count
            FROM operators o ORDER BY o.created_at DESC`
         ).all();
-        return json({ ok: true, operators: rows.results || [] });
-      }
-
-      if (p === '/api/super/operators' && req.method === 'POST') {
-        const body = await readJson(req);
-        const name = String(body.name || '').trim().slice(0, 64);
-        const email = String(body.email || '').trim().toLowerCase().slice(0, 96);
-        const credits = Math.max(0, Math.floor(Number(body.credits || 0)));
-        if (!name || !email) return json({ error: 'Name and email are required' }, 400);
-        const id = `op_${randomHex(6)}`;
-        const apiKey = `opk_${randomHex(16)}`;
-        const now = nowSec();
-        try {
-          const stmts = [
-            env.DB.prepare(
-              'INSERT INTO operators (id, name, email, api_key, credits, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)'
-            ).bind(id, name, email, apiKey, credits, now),
-          ];
-          if (credits > 0) {
-            stmts.push(
-              env.DB.prepare(
-                'INSERT INTO credit_ledger (operator_id, delta, balance_after, reason, created_at) VALUES (?, ?, ?, ?, ?)'
-              ).bind(id, credits, credits, 'Initial credit grant', now)
-            );
-          }
-          await env.DB.batch(stmts);
-        } catch (e) {
-          return json({ error: 'Operator email already exists' }, 409);
-        }
-        return json({ ok: true, operator: { id, name, email, api_key: apiKey, credits } }, 201);
+        return json(req, env, { ok: true, operators: rows.results || [] });
       }
 
       if (p === '/api/super/credits' && req.method === 'POST') {
@@ -342,19 +551,19 @@ export default {
         const opId = String(body.operator_id || '').trim();
         const delta = Math.trunc(Number(body.delta || 0));
         const reason = String(body.reason || (delta >= 0 ? 'Credit top-up' : 'Credit adjustment')).trim().slice(0, 100);
-        if (!opId || !delta) return json({ error: 'operator_id and non-zero delta required' }, 400);
+        if (!opId || !delta) return json(req, env, { error: 'operator_id and non-zero delta required' }, 400);
 
         const res = await env.DB.prepare(
           'UPDATE operators SET credits = credits + ? WHERE id = ? AND credits + ? >= 0'
         ).bind(delta, opId, delta).run();
         if (!res.meta || res.meta.changes < 1) {
-          return json({ error: 'Operator not found or insufficient balance for deduction' }, 400);
+          return json(req, env, { error: 'Operator not found or insufficient balance for deduction' }, 400);
         }
         const op = await env.DB.prepare('SELECT credits FROM operators WHERE id = ?').bind(opId).first();
         await env.DB.prepare(
           'INSERT INTO credit_ledger (operator_id, delta, balance_after, reason, created_at) VALUES (?, ?, ?, ?, ?)'
         ).bind(opId, delta, op.credits, reason, nowSec()).run();
-        return json({ ok: true, operator_id: opId, credits: op.credits });
+        return json(req, env, { ok: true, operator_id: opId, credits: op.credits });
       }
 
       if (p === '/api/super/orders' && req.method === 'GET') {
@@ -364,7 +573,7 @@ export default {
            FROM credit_orders c JOIN operators o ON o.id = c.operator_id
            ORDER BY CASE WHEN c.status = 'pending' THEN 0 ELSE 1 END, c.created_at DESC LIMIT 100`
         ).all();
-        return json({ ok: true, orders: rows.results || [] });
+        return json(req, env, { ok: true, orders: rows.results || [] });
       }
 
       if (p === '/api/super/orders/review' && req.method === 'POST') {
@@ -372,27 +581,27 @@ export default {
         const orderId = String(body.order_id || '').trim();
         const decision = String(body.action || '').trim();
         if (!orderId || (decision !== 'approve' && decision !== 'reject')) {
-          return json({ error: 'order_id and action (approve|reject) required' }, 400);
+          return json(req, env, { error: 'order_id and action (approve|reject) required' }, 400);
         }
         const ord = await env.DB.prepare('SELECT * FROM credit_orders WHERE id = ?').bind(orderId).first();
-        if (!ord) return json({ error: 'Order not found' }, 404);
-        if (ord.status !== 'pending') return json({ error: 'Order has already been reviewed' }, 409);
+        if (!ord) return json(req, env, { error: 'Order not found' }, 404);
+        if (ord.status !== 'pending') return json(req, env, { error: 'Order has already been reviewed' }, 409);
         const now = nowSec();
         if (decision === 'reject') {
           await env.DB.prepare('UPDATE credit_orders SET status = ?, reviewed_at = ? WHERE id = ? AND status = ?')
             .bind('rejected', now, orderId, 'pending').run();
-          return json({ ok: true, status: 'rejected' });
+          return json(req, env, { ok: true, status: 'rejected' });
         }
         const mark = await env.DB.prepare('UPDATE credit_orders SET status = ?, reviewed_at = ? WHERE id = ? AND status = ?')
           .bind('approved', now, orderId, 'pending').run();
-        if (!mark.meta || mark.meta.changes < 1) return json({ error: 'Order already reviewed' }, 409);
+        if (!mark.meta || mark.meta.changes < 1) return json(req, env, { error: 'Order already reviewed' }, 409);
         await env.DB.prepare('UPDATE operators SET credits = credits + ? WHERE id = ?')
           .bind(ord.credits, ord.operator_id).run();
         const opRow = await env.DB.prepare('SELECT credits FROM operators WHERE id = ?').bind(ord.operator_id).first();
         await env.DB.prepare(
           'INSERT INTO credit_ledger (operator_id, delta, balance_after, reason, created_at) VALUES (?, ?, ?, ?, ?)'
         ).bind(ord.operator_id, ord.credits, opRow.credits, `Approved order ${orderId} (${ord.payment_method} ${ord.reference_no})`, now).run();
-        return json({ ok: true, status: 'approved', credits: opRow.credits });
+        return json(req, env, { ok: true, status: 'approved', credits: opRow.credits });
       }
 
       if (p === '/api/super/licenses' && req.method === 'GET') {
@@ -401,12 +610,12 @@ export default {
            FROM licenses l JOIN operators o ON o.id = l.operator_id
            ORDER BY l.updated_at DESC LIMIT 200`
         ).all();
-        return json({ ok: true, licenses: rows.results || [] });
+        return json(req, env, { ok: true, licenses: rows.results || [] });
       }
 
-      return json({ error: 'Unknown super-admin endpoint' }, 404);
+      return json(req, env, { error: 'Unknown super-admin endpoint' }, 404);
     }
 
-    return json({ error: 'Not found' }, 404);
+    return json(req, env, { error: 'Not found' }, 404);
   },
 };

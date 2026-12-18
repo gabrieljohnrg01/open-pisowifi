@@ -47,6 +47,10 @@
     .btn-green { background:linear-gradient(135deg,#10b981,#059669); }
     .btn-red { background:rgba(239,68,68,.18); border-color:rgba(239,68,68,.4); color:#fca5a5; }
     .btn-sm { padding:7px 12px; font-size:.8rem; border-radius:8px; }
+    .link-btn {
+      background:none; border:0; color:var(--cyan); font-size:.84rem;
+      font-weight:600; cursor:pointer; padding:0; text-decoration:underline;
+    }
 
     .card {
       background:var(--card); border:1px solid var(--border); border-radius:16px;
@@ -55,12 +59,12 @@
     .card h2 { margin:0 0 4px; font-size:1.15rem; }
     .sub { margin:0 0 14px; color:var(--muted); font-size:.86rem; }
 
-    .auth-box { max-width:460px; margin:24px auto; }
-    .tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+    .auth-box { max-width:440px; margin:24px auto; }
+    .tabs { display:flex; gap:6px; margin-bottom:16px; }
     .tab {
-      flex:1; min-width:95px; padding:9px 10px; border-radius:10px;
+      flex:1; padding:9px 10px; border-radius:10px;
       border:1px solid var(--border); background:rgba(15,23,42,.7);
-      color:var(--muted); font-weight:700; font-size:.82rem; cursor:pointer; text-align:center;
+      color:var(--muted); font-weight:700; font-size:.85rem; cursor:pointer; text-align:center;
     }
     .tab.active { color:#fff; border-color:var(--cyan); background:rgba(14,165,233,.2); }
 
@@ -70,9 +74,11 @@
       width:100%; height:42px; padding:0 12px; border-radius:10px;
       border:1px solid var(--border); background:#081024; color:var(--text); font-size:.9rem;
     }
+    .otp-input { text-align:center; letter-spacing:8px; font-size:1.25rem; font-weight:800; }
     .row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
     .row .field { margin-bottom:0; }
     .row .btn { height:42px; white-space:nowrap; }
+    .auth-foot { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:.84rem; color:var(--muted); }
 
     .kpi-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
     .kpi-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; }
@@ -127,29 +133,60 @@
   <main class="wrap">
     <!-- Auth Gate -->
     <section id="authView" class="card auth-box">
-      <h2>Login &amp; Register</h2>
-      <p class="sub">Sign in or create an account to buy yearly credits (PHP 100 / year) and register your Piso WiFi devices.</p>
-      <div class="tabs">
+      <h2 id="authTitle">Login &amp; Register</h2>
+      <p class="sub" id="authSub">Sign in or create an account to buy yearly credits (PHP 100 / year) and register your Piso WiFi devices.</p>
+
+      <div class="tabs" id="authTabs">
         <button class="tab active" data-auth-tab="login">Login</button>
         <button class="tab" data-auth-tab="register">Register</button>
       </div>
 
+      <!-- Login Pane -->
       <div id="paneLogin">
-        <div class="field"><label>Email</label><input id="loginEmail" type="email" placeholder="you@example.com"></div>
-        <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Password"></div>
+        <div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+        <div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Password"></div>
         <button id="btnLogin" class="btn" style="width:100%;">Login</button>
+        <div class="auth-foot">
+          <span>Protected by 6-digit email verification</span>
+          <button type="button" id="btnShowForgot" class="link-btn">Forgot Password?</button>
+        </div>
       </div>
 
+      <!-- Register Pane -->
       <div id="paneRegister" class="hidden">
         <div class="field"><label>Full Name / Shop Name</label><input id="regName" type="text" placeholder="Juan Dela Cruz WiFi"></div>
-        <div class="field"><label>Email</label><input id="regEmail" type="email" placeholder="you@example.com"></div>
-        <div class="field"><label>Password (min 6 chars)</label><input id="regPass" type="password" placeholder="Create password"></div>
+        <div class="field"><label>Email</label><input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+        <div class="field"><label>Password (min 6 chars)</label><input id="regPass" type="password" autocomplete="new-password" placeholder="Create password"></div>
         <button id="btnRegister" class="btn" style="width:100%;">Register</button>
       </div>
 
-      <div id="paneSuper" class="hidden">
-        <div class="field"><label>Super-Admin Key</label><input id="superKeyInput" type="password" placeholder="SUPER_ADMIN_KEY"></div>
-        <button id="btnSuperLogin" class="btn" style="width:100%;">Open Super-Admin Console</button>
+      <!-- 6-Digit Email OTP Pane -->
+      <div id="paneOtp" class="hidden">
+        <p class="sub" id="otpInfo">Enter the 6-digit verification code sent to your email.</p>
+        <div class="field">
+          <label>6-Digit Verification Code</label>
+          <input id="otpCode" class="otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+        </div>
+        <button id="btnVerifyOtp" class="btn" style="width:100%;">Verify &amp; Continue</button>
+        <div class="auth-foot">
+          <button type="button" id="btnBackAuth" class="link-btn">&larr; Back</button>
+        </div>
+      </div>
+
+      <!-- Forgot Password Pane -->
+      <div id="paneForgot" class="hidden">
+        <div id="forgotStep1">
+          <div class="field"><label>Registered Email</label><input id="forgotEmail" type="email" placeholder="you@example.com"></div>
+          <button id="btnSendReset" class="btn" style="width:100%;">Send 6-Digit Reset Code</button>
+        </div>
+        <div id="forgotStep2" class="hidden">
+          <div class="field"><label>6-Digit Reset Code</label><input id="resetCode" class="otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000"></div>
+          <div class="field"><label>New Password (min 6 chars)</label><input id="resetPass" type="password" autocomplete="new-password" placeholder="New password"></div>
+          <button id="btnConfirmReset" class="btn btn-green" style="width:100%;">Update Password</button>
+        </div>
+        <div class="auth-foot">
+          <button type="button" id="btnBackForgot" class="link-btn">&larr; Back to Login</button>
+        </div>
       </div>
 
       <p id="authMsg" class="msg"></p>
@@ -207,7 +244,7 @@
           <div class="pkg" data-qty="10"><strong>10 Credits</strong><span>10 Devices / 1 Year</span></div>
         </div>
         <div class="pay-note" id="paySummary">
-          Selected: <strong>1 Credit</strong> &bull; Total: <strong id="payTotal">PHP 100</strong>. Send payment and enter your transaction reference below — credits are added once approved.
+          Selected: <strong>1 Credit</strong> &bull; Total: <strong id="payTotal">PHP 100</strong>. Send payment and enter your reference number below — credits are added once approved.
         </div>
         <div class="row">
           <div class="field" style="max-width:130px;"><label>Credits</label><input id="ordCredits" type="number" min="1" max="500" value="1"></div>
@@ -274,15 +311,13 @@
       const fmtDate = (ts) => ts ? new Date(ts * 1000).toISOString().slice(0, 10) : '-';
 
       let unitPricePhp = 100;
-      let opKey = sessionStorage.getItem('opw_op_key') || '';
-      let superKey = sessionStorage.getItem('opw_super_key') || '';
+      let pendingOtp = { email: '', purpose: 'login' };
 
-      async function api(path, method = 'GET', body, bearer = '') {
-        const headers = { 'Content-Type': 'application/json' };
-        if (bearer) headers.Authorization = 'Bearer ' + bearer;
+      async function api(path, method = 'GET', body) {
         const res = await fetch(API_BASE + path, {
           method,
-          headers,
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
           body: body ? JSON.stringify(body) : undefined,
         });
         const data = await res.json().catch(() => ({}));
@@ -290,18 +325,39 @@
         return data;
       }
 
-      // Auth tabs
+      function showAuthPane(which) {
+        ['paneLogin', 'paneRegister', 'paneOtp', 'paneForgot'].forEach((id) => $(id).classList.add('hidden'));
+        $(which).classList.remove('hidden');
+        const showTabs = which === 'paneLogin' || which === 'paneRegister';
+        $('authTabs').classList.toggle('hidden', !showTabs);
+        $('authMsg').textContent = '';
+        if (which === 'paneOtp') {
+          $('authTitle').textContent = 'Email Verification';
+          $('authSub').textContent = `We sent a 6-digit code to ${pendingOtp.email}`;
+          $('otpCode').value = '';
+          $('otpCode').focus();
+        } else if (which === 'paneForgot') {
+          $('authTitle').textContent = 'Reset Password';
+          $('authSub').textContent = 'We will email a 6-digit verification code to reset your password.';
+          $('forgotStep1').classList.remove('hidden');
+          $('forgotStep2').classList.add('hidden');
+        } else {
+          $('authTitle').textContent = 'Login & Register';
+          $('authSub').textContent = 'Sign in or create an account to buy yearly credits (PHP 100 / year) and register your Piso WiFi devices.';
+        }
+      }
+
       document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
         btn.onclick = () => {
           document.querySelectorAll('[data-auth-tab]').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
-          const t = btn.dataset.authTab;
-          ['Login', 'Register', 'Super'].forEach((n) => {
-            $('pane' + n).classList.toggle('hidden', n.toLowerCase() !== t);
-          });
-          $('authMsg').textContent = '';
+          showAuthPane(btn.dataset.authTab === 'register' ? 'paneRegister' : 'paneLogin');
         };
       });
+
+      $('btnShowForgot').onclick = () => showAuthPane('paneForgot');
+      $('btnBackAuth').onclick = () => showAuthPane('paneLogin');
+      $('btnBackForgot').onclick = () => showAuthPane('paneLogin');
 
       function updatePaySummary() {
         const qty = Math.max(1, Number($('ordCredits').value || 1));
@@ -319,7 +375,7 @@
       $('ordCredits').addEventListener('input', updatePaySummary);
 
       async function loadOperator() {
-        const d = await api('/api/operator/me', 'GET', null, opKey);
+        const d = await api('/api/operator/me');
         unitPricePhp = d.price_php || 100;
         updatePaySummary();
         $('authView').classList.add('hidden');
@@ -373,8 +429,8 @@
 
       async function loadSuper() {
         const [ords, ops] = await Promise.all([
-          api('/api/super/orders', 'GET', null, superKey),
-          api('/api/super/operators', 'GET', null, superKey),
+          api('/api/super/orders'),
+          api('/api/super/operators'),
         ]);
         $('authView').classList.add('hidden');
         $('opView').classList.add('hidden');
@@ -411,15 +467,14 @@
 
       $('btnLogin').onclick = async () => {
         $('authMsg').className = 'msg';
-        $('authMsg').textContent = 'Signing in...';
+        $('authMsg').textContent = 'Checking credentials & sending verification code...';
         try {
           const r = await api('/api/auth/login', 'POST', {
             email: $('loginEmail').value.trim(),
             password: $('loginPass').value,
           });
-          opKey = r.api_key;
-          sessionStorage.setItem('opw_op_key', opKey);
-          await loadOperator();
+          pendingOtp = { email: r.email, purpose: r.purpose || 'login' };
+          showAuthPane('paneOtp');
         } catch (e) {
           $('authMsg').className = 'msg err';
           $('authMsg').textContent = e.message;
@@ -428,46 +483,78 @@
 
       $('btnRegister').onclick = async () => {
         $('authMsg').className = 'msg';
-        $('authMsg').textContent = 'Creating account...';
+        $('authMsg').textContent = 'Creating account & sending verification code...';
         try {
           const r = await api('/api/auth/register', 'POST', {
             name: $('regName').value.trim(),
             email: $('regEmail').value.trim(),
             password: $('regPass').value,
           });
-          opKey = r.api_key;
-          sessionStorage.setItem('opw_op_key', opKey);
-          await loadOperator();
+          pendingOtp = { email: r.email, purpose: 'register' };
+          showAuthPane('paneOtp');
         } catch (e) {
           $('authMsg').className = 'msg err';
           $('authMsg').textContent = e.message;
         }
       };
 
-      $('btnSuperLogin').onclick = async () => {
-        superKey = $('superKeyInput').value.trim();
+      $('btnVerifyOtp').onclick = async () => {
         $('authMsg').className = 'msg';
-        $('authMsg').textContent = 'Signing in...';
+        $('authMsg').textContent = 'Verifying code...';
         try {
-          sessionStorage.setItem('opw_super_key', superKey);
-          await loadSuper();
+          const r = await api('/api/auth/verify-otp', 'POST', {
+            email: pendingOtp.email,
+            purpose: pendingOtp.purpose,
+            code: $('otpCode').value.trim(),
+          });
+          if (r.role === 'super') await loadSuper();
+          else await loadOperator();
         } catch (e) {
-          superKey = '';
-          sessionStorage.removeItem('opw_super_key');
           $('authMsg').className = 'msg err';
           $('authMsg').textContent = e.message;
         }
       };
 
-      $('btnSignOut').onclick = () => {
-        opKey = ''; superKey = '';
-        sessionStorage.removeItem('opw_op_key');
-        sessionStorage.removeItem('opw_super_key');
+      $('btnSendReset').onclick = async () => {
+        $('authMsg').className = 'msg';
+        $('authMsg').textContent = 'Sending reset code...';
+        try {
+          const email = $('forgotEmail').value.trim();
+          const r = await api('/api/auth/forgot-password', 'POST', { email });
+          $('forgotStep1').classList.add('hidden');
+          $('forgotStep2').classList.remove('hidden');
+          $('authMsg').textContent = r.message || '6-digit reset code sent! Check your email.';
+        } catch (e) {
+          $('authMsg').className = 'msg err';
+          $('authMsg').textContent = e.message;
+        }
+      };
+
+      $('btnConfirmReset').onclick = async () => {
+        $('authMsg').className = 'msg';
+        $('authMsg').textContent = 'Updating password...';
+        try {
+          const r = await api('/api/auth/reset-password', 'POST', {
+            email: $('forgotEmail').value.trim(),
+            code: $('resetCode').value.trim(),
+            new_password: $('resetPass').value,
+          });
+          showAuthPane('paneLogin');
+          $('authMsg').className = 'msg';
+          $('authMsg').textContent = r.message || 'Password updated! Please log in.';
+        } catch (e) {
+          $('authMsg').className = 'msg err';
+          $('authMsg').textContent = e.message;
+        }
+      };
+
+      $('btnSignOut').onclick = async () => {
+        try { await api('/api/auth/logout', 'POST'); } catch (_) {}
         $('opView').classList.add('hidden');
         $('superView').classList.add('hidden');
         $('btnSignOut').classList.add('hidden');
         $('authView').classList.remove('hidden');
-        $('authMsg').textContent = '';
+        showAuthPane('paneLogin');
       };
 
       async function activateDevice(renew) {
@@ -479,7 +566,7 @@
             device_label: $('devLabel').value.trim(),
             platform: $('devPlatform').value,
             renew,
-          }, opKey);
+          });
           $('devHwid').value = '';
           $('devLabel').value = '';
           $('devMsg').textContent = `Success! Expires ${fmtDate(r.expires_at)} • Credits left: ${r.credits_left}`;
@@ -501,7 +588,7 @@
             payment_method: $('ordMethod').value,
             reference_no: $('ordRef').value.trim(),
             note: $('ordNote').value.trim(),
-          }, opKey);
+          });
           $('ordRef').value = '';
           $('ordNote').value = '';
           $('ordMsg').textContent = `Order ${r.order.id} submitted! Credits will be added once payment is verified.`;
@@ -528,7 +615,7 @@
         if (app || rej) {
           const order_id = (app || rej).dataset.approve || (app || rej).dataset.reject;
           const action = app ? 'approve' : 'reject';
-          await api('/api/super/orders/review', 'POST', { order_id, action }, superKey);
+          await api('/api/super/orders/review', 'POST', { order_id, action });
           await loadSuper();
           return;
         }
@@ -537,17 +624,21 @@
           await api('/api/super/credits', 'POST', {
             operator_id: top.dataset.topup,
             delta: Number(top.dataset.delta),
-          }, superKey);
+          });
           await loadSuper();
         }
       });
 
-      if (window.location.hash === '#super') {
-        ['paneLogin', 'paneRegister'].forEach((id) => $(id).classList.add('hidden'));
-        $('paneSuper').classList.remove('hidden');
-      }
-      if (opKey) loadOperator().catch(() => {});
-      else if (superKey) loadSuper().catch(() => {});
+      // Auto-restore HttpOnly session cookie on page load
+      (async () => {
+        try {
+          const s = await api('/api/auth/session');
+          if (s.authenticated) {
+            if (s.role === 'super') await loadSuper();
+            else await loadOperator();
+          }
+        } catch (_) {}
+      })();
     })();
   </script>
 </body>

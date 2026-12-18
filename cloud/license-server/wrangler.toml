@@ -6,10 +6,11 @@ compatibility_date = "2026-01-01"
 ISSUER = "OpenPisoWiFi"
 LICENSE_DAYS = "365"
 CREDIT_PRICE_PHP = "100"
+SUPER_ADMIN_EMAIL = "gabrieljohnrg01@gmail.com"
+BREVO_SENDER_EMAIL = "gabrieljohnrg01@gmail.com"
+BREVO_SENDER_NAME = "OpenPisoWiFi"
+ALLOWED_ORIGIN = "https://open-pisowifi.pages.dev"
 
-# Create your D1 database once with:
-#   npx wrangler d1 create open-pisowifi-licenses
-# Then replace database_id below with the ID printed by Wrangler.
 [[d1_databases]]
 binding = "DB"
 database_name = "open-pisowifi-licenses"
