@@ -1,0 +1,72 @@
+#!/bin/sh
+# Low-footprint native FiberHome agent baseline.
+# No firewall, DHCP, bridge, VLAN, Wi-Fi or GPON changes are made.
+
+LIB="${OPENWIFI_LIB_DIR:-/usr/lib/openwifi}"
+[ -r "$LIB/fiberhome-platform.sh" ] || { echo 'Missing FiberHome platform library' >&2; exit 1; }
+[ -r "$LIB/native-store.sh" ] || { echo 'Missing native store library' >&2; exit 1; }
+. "$LIB/fiberhome-platform.sh"
+. "$LIB/native-store.sh"
+
+PIDFILE="${OPENWIFI_RUN_DIR:-/var/run/openwifi}/agent.pid"
+LOGFILE="${OPENWIFI_HOME:-/fhconf/data/openwifi}/agent.log"
+WAN_FILE="${OPENWIFI_RUN_DIR:-/var/run/openwifi}/wan.online"
+COINBOX_FILE="${OPENWIFI_RUN_DIR:-/var/run/openwifi}/coinbox.online"
+
+check_wan() {
+    if ping -c 1 -W 2 "${OPENWIFI_WAN_PROBE:-1.1.1.1}" >/dev/null 2>&1; then
+        printf '1\n' > "$WAN_FILE"
+    else
+        printf '0\n' > "$WAN_FILE"
+    fi
+}
+
+check_coinbox() {
+    _now="$(ow_now)"; _online=0
+    for _hb in "${OPENWIFI_RUN_DIR:-/var/run/openwifi}"/coinbox_*.hb; do
+        [ -f "$_hb" ] || continue
+        _ts="$(awk -F '\t' '{print $5}' "$_hb" 2>/dev/null | tr -cd '0-9')"
+        if [ -n "$_ts" ] && [ $((_now - _ts)) -le 90 ]; then _online=1; break; fi
+    done
+    printf '%s\n' "$_online" > "$COINBOX_FILE"
+}
+
+run_loop() {
+    ow_store_init || { fh_log 'storage initialization failed'; exit 1; }
+    fh_log 'native agent started; network enforcement remains disabled'
+    while :; do
+        ow_expire_sessions
+        check_wan
+        check_coinbox
+        sleep "${OPENWIFI_AGENT_INTERVAL:-10}"
+    done
+}
+
+case "${1:-run}" in
+    run)
+        run_loop
+        ;;
+    start)
+        ow_store_init || exit 1
+        if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+            echo 'already running'; exit 0
+        fi
+        ( run_loop ) >> "$LOGFILE" 2>&1 &
+        echo $! > "$PIDFILE"
+        chmod 600 "$PIDFILE" 2>/dev/null || true
+        echo 'started'
+        ;;
+    stop)
+        if [ -f "$PIDFILE" ]; then
+            _pid="$(cat "$PIDFILE" 2>/dev/null | tr -cd '0-9')"
+            [ -n "$_pid" ] && kill "$_pid" 2>/dev/null || true
+            rm -f "$PIDFILE"
+        fi
+        echo 'stopped'
+        ;;
+    status)
+        if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then echo 'running'; exit 0; fi
+        echo 'stopped'; exit 1
+        ;;
+    *) echo "Usage: $0 {run|start|stop|status}" >&2; exit 2 ;;
+esac

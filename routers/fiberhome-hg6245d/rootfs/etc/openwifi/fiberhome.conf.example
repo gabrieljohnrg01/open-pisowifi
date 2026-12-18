@@ -1,0 +1,9 @@
+# Copy to the verified persistent OpenPisoWiFi home as openwifi.conf.
+# OPENWIFI_ENABLE stays 0 until the web/API path and storage have been validated.
+OPENWIFI_ENABLE=0
+OPENWIFI_HOME=/fhconf/data/openwifi
+OPENWIFI_RUN_DIR=/var/run/openwifi
+OPENWIFI_NETWORK_BACKEND=disabled
+OPENWIFI_HTTP_BACKEND=unconfigured
+OPENWIFI_WAN_PROBE=1.1.1.1
+OPENWIFI_AGENT_INTERVAL=10
