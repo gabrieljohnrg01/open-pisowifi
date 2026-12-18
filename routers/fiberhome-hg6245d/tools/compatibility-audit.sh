@@ -1,8 +1,8 @@
 #!/bin/sh
-# Read-only inventory for the live Brazilian FiberHome HG6245.
+# Read-only inventory for the live Brazilian FiberHome HG6245D.
 # Writes only a report under /tmp. Does not alter vendor config or networking.
 
-OUT="d{1:-/tmp/openwifi-fiberhome-audit}"
+OUT="${1:-/tmp/openwifi-fiberhome-audit}"
 mkdir -p "$OUT" || exit 1
 
 run_capture() {
@@ -14,7 +14,7 @@ run_capture() {
     echo '== PLATFORM =='
     uname -a 2>/dev/null
     echo '-- cpuinfo --'
-    grep -E '^(Processor|model name|Hardware|Revision)[[:space:]]:' /proc/cpuinfo 2>/dev/null || true
+    grep -E '^(Processor|model name|Hardware|Revision)[[:space:]]*:' /proc/cpuinfo 2>/dev/null || true
     echo '-- device tree compatible --'
     if [ -r /proc/device-tree/compatible ]; then tr '\000' '\n' < /proc/device-tree/compatible; else echo unavailable; fi
     echo '-- memory --'
@@ -36,5 +36,6 @@ run_capture web-processes.txt sh -c 'ps w 2>/dev/null | grep -Ei "boa|httpd|webs
 cat > "$OUT/README.txt" <<'TXT'
 Read-only FiberHome audit. Review before making any installation changes.
 This report should not contain passwords; nevertheless inspect before sharing.
-Intentionally does not dump full configuration files, MTD contents or NVRAM.
-TXTprintf 'Audit saved to %s\n' "$OUT"
+It intentionally does not dump full configuration files, MTD contents or NVRAM.
+TXT
+printf 'Audit saved to %s\n' "$OUT"
