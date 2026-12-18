@@ -2,14 +2,15 @@
 # Low-footprint native FiberHome agent baseline.
 # No firewall, DHCP, bridge, VLAN, Wi-Fi or GPON changes are made.
 
-LIB="${OPENWIFI_LIB_DIR:-/usr/lib/openwifi}"
+HOME_DIR="${OPENWIFI_HOME:-/fhconf/data/openwifi}"
+LIB="${OPENWIFI_LIB_DIR:-$HOME_DIR/lib}"
 [ -r "$LIB/fiberhome-platform.sh" ] || { echo 'Missing FiberHome platform library' >&2; exit 1; }
 [ -r "$LIB/native-store.sh" ] || { echo 'Missing native store library' >&2; exit 1; }
 . "$LIB/fiberhome-platform.sh"
 . "$LIB/native-store.sh"
 
 PIDFILE="${OPENWIFI_RUN_DIR:-/var/run/openwifi}/agent.pid"
-LOGFILE="${OPENWIFI_HOME:-/fhconf/data/openwifi}/agent.log"
+LOGFILE="$HOME_DIR/agent.log"
 WAN_FILE="${OPENWIFI_RUN_DIR:-/var/run/openwifi}/wan.online"
 COINBOX_FILE="${OPENWIFI_RUN_DIR:-/var/run/openwifi}/coinbox.online"
 
@@ -43,9 +44,7 @@ run_loop() {
 }
 
 case "${1:-run}" in
-    run)
-        run_loop
-        ;;
+    run) run_loop ;;
     start)
         ow_store_init || exit 1
         if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
