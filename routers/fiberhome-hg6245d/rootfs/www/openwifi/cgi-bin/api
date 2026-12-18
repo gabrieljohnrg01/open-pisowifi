@@ -1,0 +1,100 @@
+#!/bin/sh
+# OpenPisoWiFi standalone CGI API for FiberHome RP2725.
+# Accepts application/x-www-form-urlencoded POST bodies; no vendor /goform routes.
+# Install under a verified CGI-enabled document root. Do not expose this path until
+# the HTTP server's CGI mapping and LAN ACLs have been confirmed.
+
+set -f
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+umask 077
+
+HOME_DIR="${OPENWIFI_HOME:-/fhconf/data/openwifi}"
+RUN_DIR="${OPENWIFI_RUN_DIR:-/var/run/openwifi}"
+LIB_DIR="${OPENWIFI_LIB_DIR:-$HOME_DIR/lib}"
+SECRET_FILE="${OPENWIFI_SECRET_FILE:-$HOME_DIR/device.secret}"
+. "$LIB_DIR/native-store.sh" || exit 1
+
+http_status() { printf 'Status: %s\r\n' "$1"; }
+json_header() { printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n'; }
+json_error() { http_status "$1"; json_header; printf '{"ok":false,"error":"%s"}\n' "$2"; exit 0; }
+json_ok() { http_status '200 OK'; json_header; printf '%s\n' "$1"; exit 0; }
+
+# URL decoder for application/x-www-form-urlencoded values.
+urldecode() {
+    _s=$(printf '%s' "$1" | tr '+' ' ')
+    printf '%b' "$(printf '%s' "$_s" | sed 's/%/\\x/g')"
+}
+field() {
+    _key="$1"; _data="&${2}&"
+    _raw=$(printf '%s' "$_data" | sed -n "s/.*&${_key}=\\([^&]*\\).*/\\1/p")
+    urldecode "$_raw"
+}
+read_body() {
+    _len=$(printf '%s' "${CONTENT_LENGTH:-0}" | tr -cd '0-9')
+    [ -n "$_len" ] && [ "$_len" -le 4096 ] || return 1
+    [ "$_len" -gt 0 ] || return 1
+    dd bs=1 count="$_len" 2>/dev/null
+}
+require_device_secret() {
+    [ -r "$SECRET_FILE" ] || json_error '503 Service Unavailable' 'device_auth_not_configured'
+    _expected=$(cat "$SECRET_FILE" 2>/dev/null | tr -d '\r\n')
+    _provided="${HTTP_X_OPENWIFI_SECRET:-}"
+    [ -n "$_expected" ] && [ -n "$_provided" ] && [ "$_provided" = "$_expected" ] || json_error '403 Forbidden' 'unauthorized'
+}
+valid_mac() {
+    case "$1" in
+      [0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]) return 0 ;;
+      *) return 1 ;;
+    esac
+}
+wan_online() { [ "$(cat "$RUN_DIR/wan.online" 2>/dev/null)" = 1 ]; }
+
+case "${PATH_INFO:-/}" in
+  /api/health)
+    json_ok '{"ok":true,"service":"openpisowifi","platform":"fiberhome-hg6245d"}'
+    ;;
+  /api/coin-slot/state)
+    _device=$(field deviceId "${QUERY_STRING:-}")
+    ow_slot_read
+    _now=$(ow_now)
+    [ "$SLOT_EXPIRES" -gt "$_now" ] || { ow_slot_clear; SLOT_MAC= SLOT_PESOS=0 SLOT_DEVICE=main; }
+    json_ok "$(printf '{"ok":true,"busy":%s,"deviceId":"%s","amount":%s,"expiresAt":%s}' "$([ -n "$SLOT_MAC" ] && echo true || echo false)" "$(printf '%s' "$SLOT_DEVICE" | tr -cd 'A-Za-z0-9_.-')" "${SLOT_PESOS:-0}" "${SLOT_EXPIRES:-0}")"
+    ;;
+  /api/heartbeat)
+    require_device_secret
+    [ "${REQUEST_METHOD:-GET}" = POST ] || json_error '405 Method Not Allowed' 'method_not_allowed'
+    _body=$(read_body) || json_error '400 Bad Request' 'invalid_body'
+    _device=$(field deviceId "$_body" | tr -cd 'A-Za-z0-9_.-')
+    _mac=$(field mac "$_body" | tr 'A-F' 'a-f')
+    [ -n "$_device" ] || _device=main
+    valid_mac "$_mac" || json_error '400 Bad Request' 'invalid_mac'
+    _now=$(ow_now)
+    printf '%s\t%s\t%s\t%s\t%s\n' "$_device" "$_mac" "online" "heartbeat" "$_now" > "$RUN_DIR/coinbox_${_device}.hb.tmp"
+    mv -f "$RUN_DIR/coinbox_${_device}.hb.tmp" "$RUN_DIR/coinbox_${_device}.hb"
+    json_ok '{"ok":true}'
+    ;;
+  /api/coin-payment)
+    require_device_secret
+    [ "${REQUEST_METHOD:-GET}" = POST ] || json_error '405 Method Not Allowed' 'method_not_allowed'
+    wan_online || json_error '503 Service Unavailable' 'internet_unavailable_payment_blocked'
+    _body=$(read_body) || json_error '400 Bad Request' 'invalid_body'
+    _mac=$(field mac "$_body" | tr 'A-F' 'a-f')
+    _ip=$(field ip "$_body" | tr -cd '0-9.')
+    _pesos=$(field pesos "$_body" | tr -cd '0-9')
+    _minutes=$(field minutes "$_body" | tr -cd '0-9')
+    _device=$(field deviceId "$_body" | tr -cd 'A-Za-z0-9_.-')
+    [ -n "$_device" ] || _device=main
+    valid_mac "$_mac" || json_error '400 Bad Request' 'invalid_mac'
+    [ -n "$_pesos" ] && [ "$_pesos" -gt 0 ] && [ "$_pesos" -le 10000 ] || json_error '400 Bad Request' 'invalid_amount'
+    [ -n "$_minutes" ] && [ "$_minutes" -gt 0 ] && [ "$_minutes" -le 10080 ] || json_error '400 Bad Request' 'invalid_minutes'
+    _now=$(ow_now); _expiry=$((_now + _minutes * 60))
+    ow_store_init || json_error '500 Internal Server Error' 'storage_error'
+    ow_session_write "$_mac" "$_ip" active "$_expiry" 0 10240 5120 0 0 || json_error '500 Internal Server Error' 'session_write_failed'
+    ow_sales_record "$_mac" coin "$_pesos" "$_minutes" "$_device"
+    json_ok "$(printf '{"ok":true,"mac":"%s","expiresAt":%s,"minutes":%s}' "$_mac" "$_expiry" "$_minutes")"
+    ;;
+  *)
+    json_error '404 Not Found' 'not_found'
+    ;;
+esac
