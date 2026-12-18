@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS credit_orders (
   status TEXT NOT NULL DEFAULT 'pending',
   created_at INTEGER NOT NULL,
   reviewed_at INTEGER DEFAULT 0,
+  renew_key TEXT DEFAULT '',
   FOREIGN KEY (operator_id) REFERENCES operators(id)
 );
 

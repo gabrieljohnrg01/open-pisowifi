@@ -231,7 +231,7 @@
       </section>
 
       <!-- Buy License Keys -->
-      <section class="card">
+      <section class="card" id="buySection">
         <h2>Buy Yearly License Keys</h2>
         <p class="sub">Choose how many yearly keys to buy (PHP 100 each), send payment via GCash / Maya / Bank Transfer, and submit your reference number.</p>
         <div class="pkg-grid" id="pkgGrid">
@@ -241,6 +241,10 @@
         </div>
         <div class="pay-note" id="paySummary">
           Selected: <strong>1 License Key</strong> &bull; Total: <strong id="payTotal">PHP 100</strong>. Send payment and enter your reference number below — your <code>opw-...</code> keys appear automatically once approved.
+        </div>
+        <div class="pay-note hidden" id="renewNote" style="border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1);">
+          Renewing key <code id="renewKeyLabel"></code> for +365 days &bull; PHP 100.
+          <button type="button" id="btnCancelRenew" class="link-btn" style="margin-left:8px;">Cancel renewal</button>
         </div>
         <div class="row">
           <div class="field" style="max-width:130px;"><label>Keys</label><input id="ordCredits" type="number" min="1" max="500" value="1"></div>
@@ -296,6 +300,20 @@
       const fmtDate = (ts) => ts ? new Date(ts * 1000).toISOString().slice(0, 10) : '-';
 
       let unitPricePhp = 100;
+      let renewTarget = '';
+
+      function setRenewTarget(keyCode) {
+        renewTarget = keyCode || '';
+        $('renewNote').classList.toggle('hidden', !renewTarget);
+        $('paySummary').classList.toggle('hidden', !!renewTarget);
+        if (renewTarget) {
+          $('renewKeyLabel').textContent = renewTarget;
+          $('ordCredits').value = 1;
+          $('ordCredits').disabled = true;
+        } else {
+          $('ordCredits').disabled = false;
+        }
+      }
       let pendingOtp = { email: '', purpose: 'login' };
 
       async function api(path, method = 'GET', body) {
@@ -379,14 +397,18 @@
           ? keys.map((k) => {
               const isUnused = k.status === 'unused';
               const isAlive = !isUnused && k.expires_at > now;
+              const days = isAlive ? Math.ceil((k.expires_at - now) / 86400) : 0;
               const bCls = isUnused ? 'b-ok' : (isAlive ? 'b-pend' : 'b-bad');
-              const bTxt = isUnused ? 'Unused' : (isAlive ? 'Active' : 'Expired');
+              const bTxt = isUnused ? 'Unused' : (isAlive ? `Active (${days}d)` : 'Expired');
               return `<tr>
                 <td><code>${k.key_code}</code></td>
                 <td><span class="badge ${bCls}">${bTxt}</span></td>
                 <td>${k.hw_id ? `<code>${k.hw_id}</code>` : '-'}</td>
                 <td>${k.expires_at ? fmtDate(k.expires_at) : '-'}</td>
-                <td><button class="btn btn-ghost btn-sm" data-copy="${k.key_code}">Copy Key</button></td>
+                <td style="display:flex;gap:6px;">
+                  <button class="btn btn-ghost btn-sm" data-copy="${k.key_code}">Copy Key</button>
+                  ${k.hw_id ? `<button class="btn btn-green btn-sm" data-renew-key="${k.key_code}">Renew +1 Year</button>` : ''}
+                </td>
               </tr>`;
             }).join('')
           : '<tr><td colspan="5" style="color:var(--muted);">No license keys yet. Order keys below to get started.</td></tr>';
@@ -436,11 +458,11 @@
           ? ords.orders.map((o) => {
               const cls = o.status === 'approved' ? 'b-ok' : (o.status === 'rejected' ? 'b-bad' : 'b-pend');
               const acts = o.status === 'pending'
-                ? `<button class="btn btn-green btn-sm" data-approve="${o.id}">Approve +${o.credits}</button> <button class="btn btn-red btn-sm" data-reject="${o.id}">Reject</button>`
+                ? `<button class="btn btn-green btn-sm" data-approve="${o.id}">${o.renew_key ? 'Approve Renewal' : 'Approve +' + o.credits}</button> <button class="btn btn-red btn-sm" data-reject="${o.id}">Reject</button>`
                 : '-';
               return `<tr>
                 <td>${o.operator_name}<br><span style="color:var(--muted);font-size:.76rem;">${o.operator_email}</span></td>
-                <td><strong>+${o.credits}</strong></td>
+                <td><strong>${o.renew_key ? 'Renew' : '+' + o.credits}</strong>${o.renew_key ? `<br><code>${o.renew_key}</code>` : ''}</td>
                 <td>PHP ${o.amount_php}</td>
                 <td>${o.payment_method} &bull; <code>${o.reference_no}</code></td>
                 <td><span class="badge ${cls}">${o.status}</span></td>
@@ -576,13 +598,15 @@
         try {
           const r = await api('/api/operator/orders', 'POST', {
             credits: Number($('ordCredits').value || 1),
+            renew_key: renewTarget,
             payment_method: $('ordMethod').value,
             reference_no: $('ordRef').value.trim(),
             note: $('ordNote').value.trim(),
           });
           $('ordRef').value = '';
           $('ordNote').value = '';
-          $('ordMsg').textContent = `Order ${r.order.id} submitted! Credits will be added once payment is verified.`;
+          $('ordMsg').textContent = `Order ${r.order.id} submitted! ${r.order.renew_key ? 'Your key will be extended by 365 days' : 'Your opw- keys will appear'} once payment is verified.`;
+          setRenewTarget('');
           await loadOperator();
         } catch (e) {
           $('ordMsg').className = 'msg err';
@@ -594,6 +618,16 @@
         const devBtn = e.target.closest('[data-dev-act]');
         if (devBtn) {
           await activateDevice(devBtn.dataset.devAct, devBtn.dataset.devRenew === '1');
+          return;
+        }
+        const renewBtn = e.target.closest('[data-renew-key]');
+        if (renewBtn) {
+          setRenewTarget(renewBtn.dataset.renewKey);
+          $('buySection').scrollIntoView({ behavior: 'smooth' });
+          return;
+        }
+        if (e.target.closest('#btnCancelRenew')) {
+          setRenewTarget('');
           return;
         }
         const cp = e.target.closest('[data-copy]');
