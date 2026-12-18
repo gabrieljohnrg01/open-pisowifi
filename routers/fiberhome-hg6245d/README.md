@@ -25,6 +25,8 @@ The overlay staging script writes a directory/archive under `build/` (or a path 
 - `rootfs/usr/lib/openwifi/fiberhome-platform.sh`: platform, storage, interface and capability helpers.
 - `rootfs/usr/lib/openwifi/native-store.sh`: POSIX file-backed session, coin-slot and sales storage.
 - `rootfs/usr/sbin/openwifi-native-agent`: low-footprint agent for session expiry, WAN status and coinbox heartbeat.
+- `rootfs/www/openwifi/cgi-bin/api`: independent shell CGI API for health, coin-slot state, coinbox heartbeat and coin payments; payments fail closed when WAN is offline and require a device secret.
+- `test/fiberhome-api-smoke.sh`: host smoke test for the CGI API contract.
 - `rootfs/etc/init.d/openwifi-native`: optional init entry point, disabled unless an explicit root-owned config enables it.
 - `rootfs/etc/openwifi/fiberhome.conf.example`: safe disabled-by-default configuration template.
 - `tools/compatibility-audit.sh`: read-only runtime audit for a future authorized shell session.
@@ -37,10 +39,10 @@ The agent does **not** change firewall rules, DHCP, bridges, VLANs, Wi-Fi, routi
 
 1. Extract the Brazilian `rootfs.ubifs` and `app.ubifs` into file trees to identify native startup files, web server binary/configuration, document root, CGI support and application paths.
 2. Verify a persistent writable location and free space on the running router. `/fhconf/data/openwifi` is only a candidate path, not yet confirmed.
-3. Implement portal/admin/coinbox HTTP endpoints against the real native web stack without replacing the vendor management interface.
+3. Verify CGI execution and route mapping for the independent API on the real native web stack; do not replace the vendor management interface.
 4. Identify the client-facing bridge/interface, WAN path and existing firewall policy. Only then can a dedicated, reversible firewall adapter be implemented.
 5. Establish the supported update/overlay method and recovery procedure before creating any firmware package.
 
 ## Build/deployment status
 
-This is native application-layer source code, not a firmware image builder. The current files are testable on a host, but are not yet validated against the router's BusyBox/ash or native web server. No flashable BIN is produced. Do not flash extracted UBIFS sections.
+This is native application-layer source code, not a firmware image builder. The native store and API have host-side smoke tests, but are not yet validated against the router's BusyBox/ash or native web server. Run `sh test/fiberhome-api-smoke.sh` from the repository root. No flashable BIN is produced. Do not flash extracted UBIFS sections.
