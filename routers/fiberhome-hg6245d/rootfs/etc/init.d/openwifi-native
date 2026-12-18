@@ -2,29 +2,33 @@
 # Optional native init hook. Do not link into rc3.d until runtime paths and
 # boot behavior have been verified on the actual Brazilian firmware.
 
-AGENT="${OPENWIFI_AGENT:-/usr/sbin/openwifi-native-agent}"
-CONF="${OPENWIFI_CONFIG:-/fhconf/data/openwifi/openwifi.conf}"
+HOME_DIR="${OPENWIFI_HOME:-/fhconf/data/openwifi}"
+CONF="${OPENWIFI_CONFIG:-$HOME_DIR/openwifi.conf}"
+
+load_config() {
+    [ -r "$CONF" ] || return 1
+    # Configuration is installed root-owned with mode 0600.
+    set -a
+    . "$CONF"
+    set +a
+}
 
 case "${1:-}" in
     start)
-        [ -r "$CONF" ] || { echo 'OpenPisoWiFi config not found; skipping' >&2; exit 0; }
-        # This file is installed root-owned and is not a web-editable file.
-        set -a
-        . "$CONF"
-        set +a
+        load_config || { echo 'OpenPisoWiFi config not found; skipping' >&2; exit 0; }
         [ "${OPENWIFI_ENABLE:-0}" = 1 ] || { echo 'OpenPisoWiFi disabled by config'; exit 0; }
+        AGENT="${OPENWIFI_AGENT:-${OPENWIFI_HOME:-$HOME_DIR}/bin/openwifi-native-agent}"
         [ -x "$AGENT" ] || { echo 'OpenPisoWiFi agent missing' >&2; exit 1; }
         "$AGENT" start
         ;;
-    stop)
-        [ -x "$AGENT" ] && "$AGENT" stop
+    stop|status)
+        load_config || { [ "$1" = stop ] && exit 0; exit 1; }
+        AGENT="${OPENWIFI_AGENT:-${OPENWIFI_HOME:-$HOME_DIR}/bin/openwifi-native-agent}"
+        [ -x "$AGENT" ] && "$AGENT" "$1"
         ;;
     restart)
-        [ -x "$AGENT" ] && "$AGENT" stop
+        "$0" stop
         "$0" start
-        ;;
-    status)
-        [ -x "$AGENT" ] && "$AGENT" status
         ;;
     *) echo "Usage: $0 {start|stop|restart|status}" >&2; exit 2 ;;
 esac
