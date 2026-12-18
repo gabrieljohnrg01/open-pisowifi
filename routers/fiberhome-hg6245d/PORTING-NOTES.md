@@ -38,7 +38,9 @@ Keep the vendor control plane intact and add a separate OpenPisoWiFi application
 | `rootfs/etc/init.d/openwifi-native` | Opt-in init wrapper; not yet registered in vendor startup |
 | `rootfs/etc/openwifi/fiberhome.conf.example` | Disabled-by-default configuration |
 | `tools/compatibility-audit.sh` | Read-only live system inventory |
+| `tools/build-native-overlay.sh` | Stages app files and shared static UI under a separate candidate app directory |
 | `test/fiberhome-native-smoke.sh` | Host-side storage/agent safety smoke test |
+| `test/fiberhome-overlay-build-smoke.sh` | Verifies the staging archive and disabled-by-default config |
 
 The agent does not invoke UCI, procd, nftables, iptables, ifup/ifdown, or any network mutation. It currently provides state maintenance only; it does not yet enforce captive portal restrictions or per-client speed limits.
 
@@ -80,5 +82,12 @@ sh test/fiberhome-native-smoke.sh
 ```
 
 The test validates local file-backed session/slot/sales behavior and checks that the first agent version remains free of OpenWrt/network-control invocations. It does not emulate BusyBox/ash, the vendor web server or live networking.
+
+Stage the application overlay with `sh routers/fiberhome-hg6245d/tools/build-native-overlay.sh`. Run both host tests from the repository root:
+
+```sh
+sh test/fiberhome-native-smoke.sh
+sh test/fiberhome-overlay-build-smoke.sh
+```
 
 No firmware image has been rebuilt. Do not flash standalone UBIFS sections. Deployment requires the extracted Brazilian file tree, live storage/interface audit, supported overlay/update route and a tested recovery procedure.
