@@ -1,95 +1,84 @@
-# HG6245D porting notes
+# Brazilian HG6245D native porting notes
 
-## Reuse from common/
+## Selected base
 
-| Existing component | Porting decision |
+Use only the Brazilian `hg_RP2725.bin` supplied for this project. The intended architecture is an additive OpenPisoWiFi application layer on top of the vendor firmware. Do not port the OpenWrt bootstrap or assume the router should be converted into OpenWrt.
+
+## Confirmed from the Brazilian image
+
+- The container identifies itself as `SIPRP2725` / `RP2725`.
+- `DEVICE_CLASS=HG6245D` occurs in the application configuration strings.
+- Embedded hardware strings identify Broadcom BCM96846 and ARM Cortex-A7.
+- The container includes `rootfs.ubifs`, `filestruct_full.bin` and `app.ubifs`.
+- Raw rootfs strings identify `/etc/inittab`, `/etc/init.d/mount-fs.sh`, `/etc/init.d/system-config.sh`, `/etc/init.d/save-dmesg.sh`, `/etc/rc3.d`, and startup names `S25mount-fs`, `S35system-config`, `S63save-dmesg`.
+- Raw rootfs strings include `iptables`, `iptables-save`, `iptables-restore`, `ebtables` and `tc`.
+- The rootfs string scan contains a `Boa/NM` marker. This does not prove the executable name/path, active process, CGI support, document root or whether a second listener can be run safely.
+- The app contains legacy web UI markers such as `portal_config.asp`. The actual web tree and route behavior still need filesystem extraction.
+
+These are string-level findings, not a complete filesystem inspection. See [Brazilian firmware baseline](firmware-reference/BRAZILIAN-FIRMWARE-BASELINE.md).
+
+## Native OpenPisoWiFi architecture
+
+Keep the vendor control plane intact and add a separate OpenPisoWiFi application plane:
+
+1. Static customer portal and admin assets copied into a dedicated OpenPisoWiFi document root.
+2. Native HTTP/CGI integration discovered from the extracted Brazilian web server configuration. Do not replace the vendor web root or management listener.
+3. POSIX shell API/coinbox layer using a dedicated shared-secret file and the native file-backed store.
+4. A small native agent for session expiry, WAN checking and coinbox heartbeat.
+5. A separate firewall adapter using dedicated vendor-compatible chains, disabled until the live client and WAN path are known.
+6. Optional rate shaping only after checking kernel qdisc support and Broadcom hardware forwarding behavior.
+
+## Current source files
+
+| File | Current responsibility |
 |---|---|
-| Portal HTML/CSS/JS | Reuse unchanged initially. |
-| Admin HTML/JS | Reuse unchanged initially; test API behavior on target. |
-| Session and voucher file model | Preserve; move persistent data to a verified writable mount. |
-| Coinbox HTTP endpoints and shared-secret header | Preserve request/response contract; hosting and binding are target-specific. |
-| `agent.sh` | Adapt lifecycle and replace OpenWrt-only dependencies before running on FiberHome. |
-| `store.sh` | Audit JSON parsing and persistence dependencies; do not assume native `jsonfilter`. |
-| `firewall.sh` | Replace nftables/firewall4 logic with a target-specific adapter. |
-| `shaping.sh` | Do not enable until kernel and hardware forwarding behavior are measured. |
-| `vlan.sh` | Do not port its DSA/UCI logic. FiberHome VLANs are vendor-managed. |
-| `openwifi-agent` | Replace the `/etc/rc.common`/procd service with a native init-compatible launcher. |
-| `50-openwifi-bootstrap` | Do not run: it changes UCI, DHCP, Wi-Fi, firewall and LAN settings intended for OpenWrt. |
+| `rootfs/usr/lib/openwifi/fiberhome-platform.sh` | Read-only platform/capability/storage inspection |
+| `rootfs/usr/lib/openwifi/native-store.sh` | POSIX file-backed sessions, slot state and sales |
+| `rootfs/usr/sbin/openwifi-native-agent` | Session expiry, WAN state and coinbox heartbeat |
+| `rootfs/etc/init.d/openwifi-native` | Opt-in init wrapper; not yet registered in vendor startup |
+| `rootfs/etc/openwifi/fiberhome.conf.example` | Disabled-by-default configuration |
+| `tools/compatibility-audit.sh` | Read-only live system inventory |
+| `test/fiberhome-native-smoke.sh` | Host-side storage/agent safety smoke test |
 
-## Known incompatible assumptions in the current router edition
+The agent does not invoke UCI, procd, nftables, iptables, ifup/ifdown, or any network mutation. It currently provides state maintenance only; it does not yet enforce captive portal restrictions or per-client speed limits.
 
-- OpenWrt 24.10, ImageBuilder, UCI, `procd`, `firewall4`, nftables and DSA bridge naming.
-- Interface names `br-lan`, `lan1` etc. are not established on this target.
-- Existing captive-portal nftables rules must not be applied to the Broadcom system.
-- Existing bootstrap sets `10.0.0.1/24`, rewrites DHCP settings and reconfigures wireless. Those actions are unsafe to transplant.
-- Existing tc shaping expects `br-lan`, IFB and HTB classes. The presence of a `tc` binary only confirms userspace command support, not kernel support or packet-path compatibility.
+## Storage
 
-## Runtime architecture target
+`/fhconf/data/openwifi` is a candidate application home only because `/fhconf/data` appears in the firmware strings. Its mount, persistence across reboot, write permissions and available free space are not yet verified. The native runtime must remain disabled until these are confirmed on the live unit.
 
-The first implementation should keep the application plane separate from FiberHome's network-control plane:
+## Web integration
 
-1. **Presentation:** shared portal and admin static assets.
-2. **Local API:** small CGI-compatible or equivalent HTTP endpoints implementing the existing portal/admin/coinbox contract.
-3. **State:** file-backed sessions, vouchers and sales logs on verified persistent storage.
-4. **Agent:** one low-memory supervised process for session expiry, heartbeat and WAN checks.
-5. **Network adapter:** narrowly scoped, idempotent firewall operations using dedicated chains only.
-6. **Shaping adapter:** optional capability-gated module, off by default.
+Do not assume that the native server is Boa merely because `Boa/NM` appears in strings. After extracting both UBIFS trees, identify:
 
-A small memory footprint is important: the device reports approximately 208 MiB RAM, with a prior dashboard sample showing around 142 MB in use. The daemon must remain lightweight and avoid a Node.js runtime or database server.
+- Actual web-server executable and process arguments.
+- Exact config file and port/listener.
+- Document root and existing management routes.
+- Whether CGI is compiled/enabled, and the CGI directory mapping.
+- Whether a separate listener can be started without binding over the management interface.
+- Whether the server executes CGI scripts with the required environment and permissions.
 
-## Required facts before enabling the network adapter
+Preferred path is an independent OpenPisoWiFi document root and API route that leaves the vendor management portal untouched.
 
-- Actual LAN bridge and the client-facing bridge/VLAN interfaces.
-- Whether clients are bridged or routed through the router CPU.
-- Actual WAN egress interface(s).
-- Current vendor firewall table/chain topology.
-- Whether hardware acceleration bypasses CPU iptables accounting for the relevant traffic.
-- Native HTTP daemon, document-root configuration and CGI support.
-- A supported way to deploy and roll back application files.
+## Network integration
 
-Until those are measured, the network adapter must remain non-operative.
+Before enabling captive portal enforcement, inspect the live:
 
-## Coinbox adapter progress
+- LAN/client bridge and any VLAN subinterfaces.
+- WAN egress interface and routed/bridged topology.
+- Existing `iptables` and `ebtables` chains.
+- Broadcom packet acceleration/hardware forwarding path.
+- Whether client MACs are visible at the routing/filtering point.
 
-A FiberHome-specific CGI handler now lives at
-`routers/fiberhome-hg6245d/rootfs/www/coinbox/cgi-bin/coinbox`.
-It preserves the ESP8266 routes (`/api/coin-slot/state`,
-`/api/coin-payment`, `/api/heartbeat`, and `/api/ota`) and the
-`X-Coinbox-Key` header. It uses a small scalar reader for the limited
-JSON fields used by these endpoints instead of calling `jsonfilter`. The
-handler now fails closed with HTTP 503 if `coinbox_secret` is missing or
-empty, and rejects requests with a mismatched `X-Coinbox-Key` using HTTP 403.
+Do not flush vendor firewall tables. Do not modify GPON, OMCI, switch, VLAN, DHCP or Wi-Fi startup. Do not assume a `tc` binary means HTB/IFB works in the kernel.
 
-The shared `store.sh` now supports optional path overrides while retaining
-the existing defaults for all current targets:
+## Test status and deployment gate
 
-- `OPENWIFI_DIR` (default `/etc/openwifi`)
-- `OPENWIFI_DATA_DIR` (default `$OPENWIFI_DIR/data`)
-- `OPENWIFI_RUN_DIR` (default `/var/run/openwifi`)
-- `OPENWIFI_CONFIG_FILE` (default `$OPENWIFI_DIR/config.json`)
+Run the host test from the repository root:
 
-The CGI adapter can locate the library through `OPENWIFI_LIB_DIR` or the
-more specific `OPENWIFI_STORE_LIB`. These values must be supplied by the
-eventual CGI/service launch configuration; they are not automatically
-persisted by this source change.
+```sh
+sh test/fiberhome-native-smoke.sh
+```
 
-A host-side smoke test has been added:
-`sh test/fiberhome-coinbox-smoke.sh` (run from the repository root).
-It exercises state, payment persistence through the actual shared
-`store.sh`, missing/wrong secret rejection, heartbeat recording, and
-malformed payment input using temporary directories.
+The test validates local file-backed session/slot/sales behavior and checks that the first agent version remains free of OpenWrt/network-control invocations. It does not emulate BusyBox/ash, the vendor web server or live networking.
 
-This is still source code only. The smoke test does not emulate the HG6245D
-HTTP server, filesystem permissions, BusyBox/ash behavior, or router
-networking. Before deployment, the package must install the handler with
-executable permissions, configure the web server to route the four API
-paths to it, and confirm that the selected library, configuration, data,
-and runtime paths exist and are writable. Nothing has been deployed to
-the router.
-
-
-## Brazilian RP2725 reference comparison
-
-A second HG6245D/RP2725 container was inspected and compared with KiTifi v0.57. Both images share an identical `filestruct_full.bin` and embedded FDT, but their rootfs and app payloads differ. The Brazilian app includes printable profile markers for both `PH_PLDT` and `PH_CONVERGE`; the KiTifi v0.57 app scan contains `PH_PLDT` but not `PH_CONVERGE`, and contains KiTifi-specific package markers. The Brazilian header does not contain the `KTFSIG1` marker seen in v0.57; this is not a signature-verification result.
-
-See [firmware-reference/BRAZIL-vs-KITIFI-v0.57.md](firmware-reference/BRAZIL-vs-KITIFI-v0.57.md). Use [tools/inspect_rp2725_container.py](tools/inspect_rp2725_container.py) for read-only extraction and comparison metadata. Neither image has been proven interchangeable, and no flashable image is produced.
+No firmware image has been rebuilt. Do not flash standalone UBIFS sections. Deployment requires the extracted Brazilian file tree, live storage/interface audit, supported overlay/update route and a tested recovery procedure.
