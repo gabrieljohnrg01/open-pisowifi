@@ -9,7 +9,7 @@ OPENWIFI_HOME="$TMP/home"
 OPENWIFI_DATA_DIR="$TMP/home/data"
 OPENWIFI_RUN_DIR="$TMP/run"
 export OPENWIFI_HOME OPENWIFI_DATA_DIR OPENWIFI_RUN_DIR
-. "$BASE/rootfs/usr/lib/openwifi/native-store.sh"
+. "$BASE/routers/fiberhome-hg6245d/rootfs/usr/lib/openwifi/native-store.sh"
 ow_store_init
 
 MAC='aa:bb:cc:dd:ee:ff'
@@ -36,7 +36,7 @@ if ow_session_load "$MAC"; then
     exit 1
 fi
 
-if grep -Eq '(^|[[:space:]])(nft|uci|procd|ifup|ifdown)[[:space:]]' "$BASE/rootfs/usr/sbin/openwifi-native-agent"; then
+if grep -Eq '(^|[[:space:]])(nft|uci|procd|ifup|ifdown)[[:space:]]' "$BASE/routers/fiberhome-hg6245d/rootfs/usr/sbin/openwifi-native-agent"; then
     echo 'FAIL: native agent contains OpenWrt/network-control invocation' >&2
     exit 1
 fi
