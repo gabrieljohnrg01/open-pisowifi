@@ -18,7 +18,15 @@ ADMIN_USER="$(cfg_get '@.admin_username' 'admin')"
 ADMIN_PASS="$(cfg_get '@.admin_password' '')"
 AUTH_HDR="${HTTP_AUTHORIZATION:-}"
 PROVIDED="${AUTH_HDR#Bearer }"
-if [ -z "$ADMIN_PASS" ] || [ "$PROVIDED" != "${ADMIN_USER}:${ADMIN_PASS}" ]; then
+LOGIN_USER="${PROVIDED%%:*}"
+LOGIN_PASS="${PROVIDED#*:}"
+AUTH_OK=0
+if [ -n "$ADMIN_PASS" ] && [ "$PROVIDED" = "${ADMIN_USER}:${ADMIN_PASS}" ]; then
+    AUTH_OK=1
+elif [ -n "$LOGIN_USER" ] && [ "$LOGIN_USER" != "$PROVIDED" ] && cloud_verify_login "$LOGIN_USER" "$LOGIN_PASS"; then
+    AUTH_OK=1
+fi
+if [ "$AUTH_OK" -ne 1 ]; then
     json_reply "401 Unauthorized" '{"error":"Admin authentication required"}'
 fi
 license_is_valid || json_reply "402 Payment Required" '{"error":"License required — activate this device in License Settings to flash firmware"}'

@@ -24,23 +24,28 @@ qparam() {
     echo "$QUERY_STRING" | tr '&' '\n' | awk -F= -v k="$1" '$1==k {print $2; exit}'
 }
 
-# Verify Bearer <username>:<password> -> determine role (admin or operator)
+# Verify Bearer <username-or-cloud-email>:<password> -> determine role (admin or operator)
 ADMIN_USER="$(cfg_get '@.admin_username' 'admin')"
 ADMIN_PASS="$(cfg_get '@.admin_password' '')"
 OP_USER="$(cfg_get '@.operator_username' 'operator')"
 OP_PASS="$(cfg_get '@.operator_password' '')"
 AUTH_HDR="${HTTP_AUTHORIZATION:-}"
 PROVIDED="${AUTH_HDR#Bearer }"
+LOGIN_USER="${PROVIDED%%:*}"
+LOGIN_PASS="${PROVIDED#*:}"
 ROLE=""
 CUR_USER=""
 if [ -n "$ADMIN_PASS" ] && [ "$PROVIDED" = "${ADMIN_USER}:${ADMIN_PASS}" ]; then
     ROLE="admin"
     CUR_USER="$ADMIN_USER"
+elif [ -n "$LOGIN_USER" ] && [ "$LOGIN_USER" != "$PROVIDED" ] && cloud_verify_login "$LOGIN_USER" "$LOGIN_PASS"; then
+    ROLE="admin"
+    CUR_USER="$CLOUD_EMAIL"
 elif [ -n "$OP_PASS" ] && [ "$PROVIDED" = "${OP_USER}:${OP_PASS}" ]; then
     ROLE="operator"
     CUR_USER="$OP_USER"
 else
-    json_reply "401 Unauthorized" '{"error":"Invalid username or password"}'
+    json_reply "401 Unauthorized" '{"error":"Invalid username/email or password"}'
 fi
 
 require_admin() {
@@ -117,8 +122,9 @@ case "$ACTION" in
     _ah_bool="true"; [ "$COIN_RELAY_ACTIVE_HIGH" = "0" ] && _ah_bool="false"
 
     _lic_json="$(license_status_json)"
+    _cloud_json="$(cloud_status_json)"
 
-    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"license\":${_lic_json},\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"license\":${_lic_json},\"cloud\":${_cloud_json},\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
@@ -309,13 +315,53 @@ EOF
     json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
     ;;
 
+  cloud-link)
+    require_admin
+    _email="$(echo "$BODY" | jsonfilter -e '@.email' 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9@._+-')"
+    _pw="$(echo "$BODY" | jsonfilter -e '@.password' 2>/dev/null)"
+    [ -n "$_email" ] && [ -n "$_pw" ] || json_reply "400 Bad Request" '{"error":"Cloud email and password are required"}'
+    _hwid="$(license_hw_id)"
+    _api_url="$(license_api_url)"
+    _pw_esc="$(printf '%s' "$_pw" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    _req_json="{\"email\":\"${_email}\",\"password\":\"${_pw_esc}\",\"hw_id\":\"${_hwid}\"}"
+    _resp="$(curl -sS --max-time 12 -H 'Content-Type: application/json' -d "$_req_json" "${_api_url}/api/v1/device-link" 2>/dev/null)"
+    [ -n "$_resp" ] || json_reply "503 Service Unavailable" '{"error":"Unable to reach OpenPisoWiFi cloud (check WAN internet)"}'
+    _ok="$(printf '%s' "$_resp" | jsonfilter -e '@.ok' 2>/dev/null)"
+    if [ "$_ok" != "true" ]; then
+        _err="$(printf '%s' "$_resp" | jsonfilter -e '@.error' 2>/dev/null | tr -cd 'A-Za-z0-9 .,:;()/_+-')"
+        json_reply "401 Unauthorized" "{\"error\":\"${_err:-Cloud login failed}\"}"
+    fi
+    _cname="$(printf '%s' "$_resp" | jsonfilter -e '@.operator_name' 2>/dev/null)"
+    _ckey="$(printf '%s' "$_resp" | jsonfilter -e '@.api_key' 2>/dev/null)"
+    _credits="$(printf '%s' "$_resp" | jsonfilter -e '@.credits' 2>/dev/null | tr -cd '0-9')"
+    _extok="$(printf '%s' "$_resp" | jsonfilter -e '@.existing_offline_token' 2>/dev/null)"
+    cloud_save "$_email" "$_cname" "$_ckey" "$_pw"
+    _synced="false"
+    if [ -n "$_extok" ] && license_install_offline_token "$_extok"; then
+        _synced="true"
+    fi
+    _cloud_json="$(cloud_status_json)"
+    _lic_json="$(license_status_json)"
+    json_reply "200 OK" "{\"ok\":true,\"credits\":${_credits:-0},\"license_synced\":${_synced},\"cloud\":${_cloud_json},\"license\":${_lic_json}}"
+    ;;
+
+  cloud-unlink)
+    require_admin
+    cloud_clear
+    json_reply "200 OK" '{"ok":true,"cloud":{"linked":false,"email":"","name":""}}'
+    ;;
+
   license-activate)
     require_admin
     _apikey="$(echo "$BODY" | jsonfilter -e '@.api_key' 2>/dev/null | tr -cd 'A-Za-z0-9_-')"
+    if [ -z "$_apikey" ]; then
+        cloud_load
+        _apikey="$CLOUD_API_KEY"
+    fi
     _label="$(echo "$BODY" | jsonfilter -e '@.device_label' 2>/dev/null | tr -cd 'A-Za-z0-9 ._-')"
     _renew="$(echo "$BODY" | jsonfilter -e '@.renew' 2>/dev/null)"
     [ "$_renew" = "true" ] || _renew="false"
-    [ -n "$_apikey" ] || json_reply "400 Bad Request" '{"error":"Operator API key required"}'
+    [ -n "$_apikey" ] || json_reply "400 Bad Request" '{"error":"Link your Cloud Account in Account Settings first"}'
     _hwid="$(license_hw_id)"
     _plat="orangepi"
     [ -f /etc/openwifi/platform ] && _plat="$(tr -cd 'a-z0-9-' < /etc/openwifi/platform)"

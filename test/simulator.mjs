@@ -38,6 +38,7 @@ const state = {
   sales: [], // { ts, mac, source, pesos, minutes }
   slot: { mac: '', pesos: 0, expiresAt: 0 },
   simOperatorCredits: 5,
+  cloud: { linked: false, email: '', name: '', password: '' },
   license: {
     active: process.env.SIM_LICENSED === '1',
     expired: false,
@@ -245,8 +246,9 @@ const server = http.createServer(async (req, res) => {
     let role = '';
     let username = '';
     if (auth === `Bearer ${state.admin_username}:${state.admin_password}`) { role = 'admin'; username = state.admin_username; }
+    else if (state.cloud.linked && auth === `Bearer ${state.cloud.email}:${state.cloud.password}`) { role = 'admin'; username = state.cloud.email; }
     else if (auth === `Bearer ${state.operator_username}:${state.operator_password}`) { role = 'operator'; username = state.operator_username; }
-    else return sendJson(res, 401, { error: 'Invalid username or password (simulator: admin/admin or operator/operator)' });
+    else return sendJson(res, 401, { error: 'Invalid username/email or password (simulator: admin/admin or linked cloud account)' });
 
     const body = req.method === 'POST' ? await readJson(req) : {};
     const needAdmin = () => {
@@ -279,6 +281,7 @@ const server = http.createServer(async (req, res) => {
         platform: 'orangepi',
         version: 'dev',
         license: licView(),
+        cloud: { linked: state.cloud.linked, email: state.cloud.email, name: state.cloud.name },
         role,
         username,
         accounts: { admin_username: state.admin_username, operator_username: state.operator_username },
@@ -293,10 +296,31 @@ const server = http.createServer(async (req, res) => {
         rates: state.rates,
       });
     }
+    if (action === 'cloud-link') {
+      if (!needAdmin()) return;
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!email.includes('@') || password.length < 4) {
+        return sendJson(res, 400, { error: 'Enter a valid cloud email and password (simulator accepts any email + 4+ char password)' });
+      }
+      state.cloud = { linked: true, email, name: email.split('@')[0], password };
+      return sendJson(res, 200, {
+        ok: true,
+        credits: state.simOperatorCredits,
+        license_synced: false,
+        cloud: { linked: true, email, name: state.cloud.name },
+        license: licView(),
+      });
+    }
+    if (action === 'cloud-unlink') {
+      if (!needAdmin()) return;
+      state.cloud = { linked: false, email: '', name: '', password: '' };
+      return sendJson(res, 200, { ok: true, cloud: { linked: false, email: '', name: '' } });
+    }
     if (action === 'license-activate') {
       if (!needAdmin()) return;
-      if (String(body.api_key || '').trim() !== 'opk_demo') {
-        return sendJson(res, 402, { error: 'Simulator: use demo key opk_demo to test activation' });
+      if (!state.cloud.linked && String(body.api_key || '').trim() !== 'opk_demo') {
+        return sendJson(res, 400, { error: 'Link your Cloud Account in Account Settings first' });
       }
       if (state.simOperatorCredits < 1) {
         return sendJson(res, 402, { error: 'Insufficient credits' });

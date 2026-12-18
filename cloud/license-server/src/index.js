@@ -452,6 +452,39 @@ export default {
       return json(req, env, { ok: true, message: 'Password updated! You can now sign in with your new password.' });
     }
 
+    // --- Device Cloud Account Link API (router /admin Account Settings) ---
+    if (p === '/api/v1/device-link' && req.method === 'POST') {
+      const body = await readJson(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const hwId = normHwid(body.hw_id);
+      if (!email || !password) return json(req, env, { error: 'Cloud email and password are required' }, 400);
+
+      const op = await env.DB.prepare('SELECT * FROM operators WHERE email = ? AND active = 1').bind(email).first();
+      if (!op || !(await verifyPassword(password, op.password_hash))) {
+        return json(req, env, { error: 'Invalid cloud email or password' }, 401);
+      }
+      if (!op.email_verified) {
+        return json(req, env, { error: 'Please verify your email on open-pisowifi.pages.dev first' }, 403);
+      }
+
+      let existingToken = '';
+      if (HWID_RE.test(hwId)) {
+        const lic = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ? AND operator_id = ?').bind(hwId, op.id).first();
+        if (lic && lic.status === 'active' && lic.expires_at > nowSec()) {
+          existingToken = packOfflineToken(lic.license_payload, lic.license_sig);
+        }
+      }
+      return json(req, env, {
+        ok: true,
+        email: op.email,
+        operator_name: op.name,
+        api_key: op.api_key,
+        credits: op.credits,
+        existing_offline_token: existingToken,
+      });
+    }
+
     // --- Device Online Activation API (router / Orange Pi calls with api_key) ---
     if (p === '/api/v1/activate' && req.method === 'POST') {
       const body = await readJson(req);

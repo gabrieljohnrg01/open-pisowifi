@@ -62,6 +62,27 @@
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.classList.toggle('hidden', !isAdmin);
       });
+      const cloud = d.cloud || { linked: false, email: '', name: '' };
+      if ($('cloudBadge')) {
+        $('cloudBadge').className = cloud.linked ? 'badge badge-on' : 'badge badge-off';
+        $('cloudBadge').textContent = cloud.linked ? 'Cloud Linked' : 'Cloud Not Linked';
+      }
+      if ($('cloudUnlinkedRow') && $('cloudLinkedRow')) {
+        $('cloudUnlinkedRow').classList.toggle('hidden', !!cloud.linked);
+        $('cloudLinkedRow').classList.toggle('hidden', !cloud.linked);
+        if (cloud.linked && $('cloudLinkedInfo')) {
+          $('cloudLinkedInfo').textContent = `Linked to ${cloud.name ? `${cloud.name} (${cloud.email})` : cloud.email} — offline login enabled`;
+        }
+      }
+      if ($('licCloudHint')) {
+        $('licCloudHint').innerHTML = cloud.linked
+          ? `Linked to <strong>${cloud.email}</strong> — click above to spend 1 credit (365 days).`
+          : 'First <a href="#accountCard" style="color:#38bdf8;text-decoration:underline;">link your Cloud Account in Account Settings</a>, or paste an Offline Token below.';
+      }
+      if ($('btnActivateOnline')) {
+        $('btnActivateOnline').dataset.cloudLinked = cloud.linked ? '1' : '0';
+      }
+
       const lic = d.license || { active: true, expired: false, hw_id: 'OPW-0000-0000-0000', operator: '', expires_at: 0, days_left: 0 };
       const isLicensed = !!lic.active;
       if ($('licenseBanner')) {
@@ -166,13 +187,13 @@
         });
       }
 
-      // Enforce Read-Only UI state across all dashboard controls except License Card, Check-Updates, and Copy chips
+      // Enforce Read-Only UI state across all dashboard controls except License Card, Cloud Link, Check-Updates, and Copy chips
       document.querySelectorAll('#dash button, #dash input, #dash select').forEach((el) => {
-        if (el.closest('#licenseCard') || el.id === 'btnCheckUpdate' || el.dataset.copy) return;
+        if (el.closest('#licenseCard') || el.closest('#cloudAcctGroup') || el.id === 'btnCheckUpdate' || el.dataset.copy) return;
         el.disabled = !isLicensed;
       });
       document.querySelectorAll('#dash .card').forEach((c) => {
-        if (c.id === 'licenseCard' || c.id === 'updateCard') return;
+        if (c.id === 'licenseCard' || c.id === 'updateCard' || c.id === 'accountCard') return;
         c.classList.toggle('readonly-dim', !isLicensed);
       });
 
@@ -349,22 +370,68 @@
     loadDashboard();
   });
 
+  if ($('btnLinkCloud')) {
+    $('btnLinkCloud').addEventListener('click', async () => {
+      const btn = $('btnLinkCloud');
+      const msg = $('cloudMsg');
+      const email = $('cloudEmail').value.trim();
+      const password = $('cloudPass').value;
+      if (!email || !password) { msg.className = 'msg err'; msg.textContent = 'Enter your Cloud email and password.'; return; }
+      btn.disabled = true;
+      msg.className = 'msg';
+      msg.textContent = 'Linking with OpenPisoWiFi Cloud...';
+      try {
+        const res = await adminApi('cloud-link', 'POST', { email, password });
+        $('cloudPass').value = '';
+        msg.className = 'msg';
+        msg.textContent = res.license_synced
+          ? `✓ Linked! Existing yearly license synced automatically (${res.credits ?? 0} credits available).`
+          : `✓ Cloud account linked! (${res.credits ?? 0} credits available). You can now log in with this email even offline.`;
+        loadDashboard();
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message || 'Failed to link cloud account';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if ($('btnUnlinkCloud')) {
+    $('btnUnlinkCloud').addEventListener('click', async () => {
+      if (!confirm('Unlink this Cloud Account? Local offline Admin/Operator logins will still work.')) return;
+      const msg = $('cloudMsg');
+      try {
+        await adminApi('cloud-unlink', 'POST', {});
+        msg.className = 'msg';
+        msg.textContent = 'Cloud account unlinked.';
+        loadDashboard();
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message;
+      }
+    });
+  }
+
   if ($('btnActivateOnline')) {
     $('btnActivateOnline').addEventListener('click', async () => {
       const btn = $('btnActivateOnline');
       const msg = $('licMsg');
-      const apiKey = $('licApiKey').value.trim();
+      if (btn.dataset.cloudLinked !== '1') {
+        msg.className = 'msg err';
+        msg.textContent = 'Link your Cloud Account in Account Settings above first.';
+        if ($('accountCard')) $('accountCard').scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
       const deviceLabel = $('licLabel').value.trim();
       const renew = btn.dataset.renew === '1';
-      if (!apiKey) { msg.className = 'msg err'; msg.textContent = 'Enter your Operator API Key (opk_...) first.'; return; }
       btn.disabled = true;
       msg.className = 'msg';
       msg.textContent = renew ? 'Renewing yearly license (1 credit)...' : 'Activating yearly license (1 credit)...';
       try {
-        const res = await adminApi('license-activate', 'POST', { api_key: apiKey, device_label: deviceLabel, renew });
-        $('licApiKey').value = '';
+        const res = await adminApi('license-activate', 'POST', { device_label: deviceLabel, renew });
         msg.className = 'msg';
-        msg.textContent = `License active! Credits remaining: ${res.credits_left ?? '-'}.`;
+        msg.textContent = `✓ License active! Credits remaining: ${res.credits_left ?? '-'}.`;
         loadDashboard();
       } catch (e) {
         msg.className = 'msg err';

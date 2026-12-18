@@ -6,7 +6,63 @@
 LICENSE_PUB="/etc/openwifi/license.pub"
 LICENSE_DAT="/etc/openwifi/license.dat"
 LICENSE_SIG="/etc/openwifi/license.sig"
+CLOUD_CONF="/etc/openwifi/cloud.conf"
 LICENSE_API_DEFAULT="https://open-pisowifi-license.gabrieljohnrg01.workers.dev"
+
+cloud_load() {
+    CLOUD_EMAIL=""
+    CLOUD_NAME=""
+    CLOUD_API_KEY=""
+    CLOUD_SALT=""
+    CLOUD_PASS_HASH=""
+    if [ -r "$CLOUD_CONF" ]; then
+        # shellcheck disable=SC1090
+        . "$CLOUD_CONF" 2>/dev/null || true
+    fi
+}
+
+cloud_save() {
+    _ce="$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9@._+-')"
+    _cn="$(printf '%s' "$2" | tr -cd 'A-Za-z0-9 ._-')"
+    _ck="$(printf '%s' "$3" | tr -cd 'A-Za-z0-9_-')"
+    _cp="$4"
+    _salt="$(head -c 8 /dev/urandom 2>/dev/null | hexdump -ve '1/1 "%02x"' 2>/dev/null || date +%s)"
+    _hash="$(printf '%s:%s' "$_salt" "$_cp" | sha256sum 2>/dev/null | awk '{print $1}')"
+    mkdir -p /etc/openwifi
+    _tmp="${CLOUD_CONF}.tmp.$$"
+    cat > "$_tmp" <<EOF
+CLOUD_EMAIL='${_ce}'
+CLOUD_NAME='${_cn}'
+CLOUD_API_KEY='${_ck}'
+CLOUD_SALT='${_salt}'
+CLOUD_PASS_HASH='${_hash}'
+EOF
+    chmod 600 "$_tmp"
+    mv "$_tmp" "$CLOUD_CONF"
+}
+
+cloud_clear() {
+    rm -f "$CLOUD_CONF"
+}
+
+cloud_verify_login() {
+    _u="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+    _p="$2"
+    cloud_load
+    [ -n "$CLOUD_EMAIL" ] && [ -n "$CLOUD_PASS_HASH" ] || return 1
+    [ "$_u" = "$CLOUD_EMAIL" ] || return 1
+    _calc="$(printf '%s:%s' "$CLOUD_SALT" "$_p" | sha256sum 2>/dev/null | awk '{print $1}')"
+    [ -n "$_calc" ] && [ "$_calc" = "$CLOUD_PASS_HASH" ]
+}
+
+cloud_status_json() {
+    cloud_load
+    if [ -n "$CLOUD_EMAIL" ] && [ -n "$CLOUD_API_KEY" ]; then
+        printf '{"linked":true,"email":"%s","name":"%s"}' "$CLOUD_EMAIL" "$CLOUD_NAME"
+    else
+        printf '{"linked":false,"email":"","name":""}'
+    fi
+}
 
 license_api_url() {
     _u="$(cfg_get '@.license_api_url' '' 2>/dev/null)"
