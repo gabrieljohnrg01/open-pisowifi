@@ -1,6 +1,6 @@
 # OpenPisoWiFi — FiberHome HG6245D / RP2725 (Brazilian firmware)
 
-**Selected base: the Brazilian HG6245D firmware uploaded for this project.** This target does not use a KiTifi runtime, OpenWrt ImageBuilder, UCI, procd, or the Ruijie router image.
+**Selected base: the Brazilian HG6245D firmware uploaded for this project.** This target uses the native FiberHome software stack, not OpenWrt ImageBuilder, UCI, procd, or the Ruijie router image.
 
 ## Goal
 
