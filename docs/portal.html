@@ -281,7 +281,7 @@
         <h2>Operators &amp; Issue License Keys</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Devices</th><th>Unused Keys</th><th>Issue Keys</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Devices</th><th>Unused Keys</th><th>Actions</th></tr></thead>
             <tbody id="superOpsBody"></tbody>
           </table>
         </div>
@@ -453,11 +453,16 @@
           ? ops.operators.map((o) => `<tr>
               <td>${o.name}</td>
               <td>${o.email}</td>
+              <td><span class="badge ${o.email_verified ? 'b-ok' : 'b-pend'}">${o.email_verified ? 'Verified' : 'Unverified'}</span></td>
               <td>${o.device_count}</td>
               <td><strong>${o.unused_keys || 0}</strong></td>
-              <td><button class="btn btn-ghost btn-sm" data-issue-keys="${o.id}" data-count="1">+1 Key</button> <button class="btn btn-ghost btn-sm" data-issue-keys="${o.id}" data-count="5">+5 Keys</button></td>
+              <td style="display:flex;gap:6px;">
+                <button class="btn btn-ghost btn-sm" data-issue-keys="${o.id}" data-count="1">+1 Key</button>
+                <button class="btn btn-ghost btn-sm" data-issue-keys="${o.id}" data-count="5">+5 Keys</button>
+                <button class="btn btn-red btn-sm" data-del-op="${o.id}" data-del-email="${o.email}">Delete</button>
+              </td>
             </tr>`).join('')
-          : '<tr><td colspan="5" style="color:var(--muted);">No operators yet.</td></tr>';
+          : '<tr><td colspan="6" style="color:var(--muted);">No operators yet.</td></tr>';
       }
 
       $('btnLogin').onclick = async () => {
@@ -616,6 +621,13 @@
             operator_id: iss.dataset.issueKeys,
             count: Number(iss.dataset.count),
           });
+          await loadSuper();
+          return;
+        }
+        const delOp = e.target.closest('[data-del-op]');
+        if (delOp) {
+          if (!confirm(`Delete operator ${delOp.dataset.delEmail} and all their unused keys/orders?`)) return;
+          await api('/api/super/operators/delete', 'POST', { operator_id: delOp.dataset.delOp });
           await loadSuper();
         }
       });

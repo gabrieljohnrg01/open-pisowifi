@@ -714,12 +714,30 @@ export default {
 
       if (p === '/api/super/operators' && req.method === 'GET') {
         const rows = await env.DB.prepare(
-          `SELECT o.id, o.name, o.email, o.api_key, o.credits, o.active, o.created_at,
+          `SELECT o.id, o.name, o.email, o.api_key, o.credits, o.active, o.email_verified, o.created_at,
                   (SELECT COUNT(*) FROM licenses l WHERE l.operator_id = o.id) AS device_count,
                   (SELECT COUNT(*) FROM license_keys k WHERE k.operator_id = o.id AND k.status = 'unused') AS unused_keys
            FROM operators o ORDER BY o.created_at DESC`
         ).all();
         return json(req, env, { ok: true, operators: rows.results || [] });
+      }
+
+      if (p === '/api/super/operators/delete' && req.method === 'POST') {
+        const body = await readJson(req);
+        const opId = String(body.operator_id || '').trim();
+        if (!opId) return json(req, env, { error: 'operator_id required' }, 400);
+        const op = await env.DB.prepare('SELECT id, email FROM operators WHERE id = ?').bind(opId).first();
+        if (!op) return json(req, env, { error: 'Operator not found' }, 404);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM sessions WHERE operator_id = ?').bind(opId),
+          env.DB.prepare('DELETE FROM verification_codes WHERE email = ?').bind(op.email),
+          env.DB.prepare('DELETE FROM credit_orders WHERE operator_id = ?').bind(opId),
+          env.DB.prepare('DELETE FROM credit_ledger WHERE operator_id = ?').bind(opId),
+          env.DB.prepare('DELETE FROM license_keys WHERE operator_id = ?').bind(opId),
+          env.DB.prepare('DELETE FROM licenses WHERE operator_id = ?').bind(opId),
+          env.DB.prepare('DELETE FROM operators WHERE id = ?').bind(opId),
+        ]);
+        return json(req, env, { ok: true, deleted: opId });
       }
 
       if (p === '/api/super/keys/issue' && req.method === 'POST') {
