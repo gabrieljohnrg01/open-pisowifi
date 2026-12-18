@@ -321,20 +321,31 @@ const server = http.createServer(async (req, res) => {
       if (!needAdmin()) return;
       const k = String(body.license_key || '').trim();
       if (!/^opw-.{11}$/.test(k)) {
-        return sendJson(res, 400, { error: 'Enter a valid License Key (e.g. opw-A7#k9M!2pQ@)' });
+        return sendJson(res, 400, { error: 'Enter a valid License Key (opw- followed by 11 characters)' });
       }
-      const now = nowSec();
-      const cur = licView();
-      const base = cur.active ? state.license.expires_at : now;
-      state.license = {
-        ...state.license,
-        active: true,
-        expired: false,
-        operator: 'Demo Operator',
-        issued_at: now,
-        expires_at: base + 365 * 86400,
-      };
-      return sendJson(res, 200, { ok: true, license: licView() });
+      const apiUrl = process.env.LICENSE_API_URL || 'https://open-pisowifi-license.gabrieljohnrg01.workers.dev';
+      try {
+        const r = await fetch(`${apiUrl}/api/v1/activate-key`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ license_key: k, hw_id: state.license.hw_id, platform: 'orangepi-sim' }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.ok) {
+          return sendJson(res, r.status || 402, { error: data.error || 'License key rejected by server' });
+        }
+        state.license = {
+          ...state.license,
+          active: true,
+          expired: false,
+          operator: data.operator_name || 'Operator',
+          issued_at: nowSec(),
+          expires_at: Number(data.expires_at || (nowSec() + 365 * 86400)),
+        };
+        return sendJson(res, 200, { ok: true, license: licView() });
+      } catch (e) {
+        return sendJson(res, 503, { error: 'Unable to reach license server: ' + e.message });
+      }
     }
     if (action === 'license-install-offline') {
       if (!needAdmin()) return;
