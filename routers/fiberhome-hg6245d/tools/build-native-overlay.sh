@@ -19,18 +19,20 @@ for path in \
     "$TARGET_DIR/rootfs/etc/openwifi/fiberhome.conf.example" \
     "$COMMON_WWW/index.html" \
     "$COMMON_WWW/admin/index.html" \
-    "$COMMON_WWW/assets"; do
+    "$COMMON_WWW/assets" \
+    "$TARGET_DIR/rootfs/www/openwifi/cgi-bin/api"; do
     [ -e "$path" ] || { echo "Missing required source: $path" >&2; exit 1; }
 done
 
 rm -rf "$OUT"
-mkdir -p "$APP/lib" "$APP/bin" "$APP/www/admin" "$APP/www/assets"
+mkdir -p "$APP/lib" "$APP/bin" "$APP/www/admin" "$APP/www/assets" "$APP/www/cgi-bin"
 
 install -m 0755 "$TARGET_DIR/rootfs/usr/lib/openwifi/fiberhome-platform.sh" "$APP/lib/"
 install -m 0755 "$TARGET_DIR/rootfs/usr/lib/openwifi/native-store.sh" "$APP/lib/"
 install -m 0755 "$TARGET_DIR/rootfs/usr/sbin/openwifi-native-agent" "$APP/bin/"
 install -m 0755 "$TARGET_DIR/rootfs/etc/init.d/openwifi-native" "$APP/bin/openwifi-native-init"
 install -m 0600 "$TARGET_DIR/rootfs/etc/openwifi/fiberhome.conf.example" "$APP/openwifi.conf.example"
+install -m 0755 "$TARGET_DIR/rootfs/www/openwifi/cgi-bin/api" "$APP/www/cgi-bin/api"
 install -m 0644 "$COMMON_WWW/index.html" "$APP/www/index.html"
 install -m 0644 "$COMMON_WWW/admin/index.html" "$APP/www/admin/index.html"
 cp -R "$COMMON_WWW/assets/." "$APP/www/assets/"
@@ -42,7 +44,7 @@ OpenPisoWiFi native application overlay for the Brazilian FiberHome HG6245D.
 Contents:
   lib/       Native platform and POSIX file-store libraries
   bin/       Native state agent and opt-in init wrapper
-  www/       Shared OpenPisoWiFi static customer/admin UI
+  www/       Shared OpenPisoWiFi static customer/admin UI and CGI API
   openwifi.conf.example  Disabled-by-default runtime configuration
 
 Staging target is not yet verified. /fhconf/data/openwifi is a candidate
