@@ -48,8 +48,7 @@
       $('btnLogout').classList.remove('hidden');
 
       if (d.accounts) {
-        if (!$('newAdminUser').matches(':focus')) $('newAdminUser').value = d.accounts.admin_username || 'admin';
-        if (!$('newOpUser').matches(':focus')) $('newOpUser').value = d.accounts.operator_username || 'operator';
+        if ($('newAdminUser') && !$('newAdminUser').matches(':focus')) $('newAdminUser').value = d.accounts.admin_username || 'admin';
       }
       if (d.gpio) {
         if (!$('gpioChip').matches(':focus')) $('gpioChip').value = d.gpio.chip || 'gpiochip0';
@@ -116,7 +115,7 @@
         }
       }
       if ($('btnActivateOnline')) {
-        $('btnActivateOnline').textContent = isLicensed ? 'Renew +1 Year (1 Credit)' : 'Activate (1 Credit / 1 Yr)';
+        $('btnActivateOnline').textContent = isLicensed ? 'Renew +1 Year' : 'Activate';
         $('btnActivateOnline').dataset.renew = isLicensed ? '1' : '0';
       }
 
@@ -273,7 +272,7 @@
   }
 
   $('btnSaveAdminPw').addEventListener('click', () => saveAccount('admin', 'newAdminUser', 'newAdminPw'));
-  $('btnSaveOpPw').addEventListener('click', () => saveAccount('operator', 'newOpUser', 'newOpPw'));
+  if ($('btnSaveOpPw')) $('btnSaveOpPw').addEventListener('click', () => saveAccount('operator', 'newOpUser', 'newOpPw'));
 
   $('btnSaveGpio').addEventListener('click', async () => {
     const chip = $('gpioChip').value.trim() || 'gpiochip0';

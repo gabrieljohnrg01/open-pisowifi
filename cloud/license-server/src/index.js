@@ -470,9 +470,16 @@ export default {
 
       let existingToken = '';
       if (HWID_RE.test(hwId)) {
-        const lic = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ? AND operator_id = ?').bind(hwId, op.id).first();
-        if (lic && lic.status === 'active' && lic.expires_at > nowSec()) {
+        const lic = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ?').bind(hwId).first();
+        if (lic && lic.operator_id === op.id && lic.status === 'active' && lic.expires_at > nowSec()) {
           existingToken = packOfflineToken(lic.license_payload, lic.license_sig);
+        } else if (!lic) {
+          const now = nowSec();
+          const plat = String(body.platform || '').slice(0, 32);
+          await env.DB.prepare(
+            `INSERT INTO licenses (hw_id, operator_id, device_label, platform, issued_at, expires_at, license_payload, license_sig, status, updated_at)
+             VALUES (?, ?, '', ?, 0, 0, '', '', 'unactivated', ?)`
+          ).bind(hwId, op.id, plat, now).run();
         }
       }
       return json(req, env, {

@@ -205,33 +205,17 @@
         </div>
       </div>
 
-      <!-- Register / Renew Device -->
+      <!-- Devices (auto-synced from linked routers) -->
       <section class="card">
-        <h2>Register or Renew a Device</h2>
-        <p class="sub">Copy the Hardware ID from your router's <code>http://10.0.0.1/admin</code> License card. 1 Credit activates or renews for <strong>365 days</strong>.</p>
-        <div class="row">
-          <div class="field"><label>Hardware ID</label><input id="devHwid" placeholder="OPW-XXXX-XXXX-XXXX"></div>
-          <div class="field"><label>Device Label</label><input id="devLabel" placeholder="e.g. Store 1 Ruijie"></div>
-          <div class="field" style="max-width:150px;">
-            <label>Platform</label>
-            <select id="devPlatform"><option value="ruijie">Ruijie Router</option><option value="orangepi">Orange Pi</option></select>
-          </div>
-          <button id="btnActivateDev" class="btn">Activate (1 Credit)</button>
-          <button id="btnRenewDev" class="btn btn-ghost">Renew +1 Year</button>
-        </div>
-        <p id="devMsg" class="msg"></p>
-      </section>
-
-      <!-- Registered Devices -->
-      <section class="card">
-        <h2>My Registered Devices</h2>
-        <p class="sub">Copy the Offline Token to paste into <code>/admin</code> if your vendo has no internet yet.</p>
+        <h2>Devices</h2>
+        <p class="sub">All routers linked to your account appear here automatically. 1 Credit activates or renews a device for <strong>365 days</strong>.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Hardware ID</th><th>Label</th><th>Expires</th><th>Status</th><th>Offline Token</th></tr></thead>
+            <thead><tr><th>Hardware ID</th><th>Device</th><th>Platform</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="devBody"></tbody>
           </table>
         </div>
+        <p id="devMsg" class="msg"></p>
       </section>
 
       <!-- Buy Credits -->
@@ -390,17 +374,24 @@
 
         $('devBody').innerHTML = (d.licenses || []).length
           ? d.licenses.map((l) => {
-              const alive = l.expires_at > now;
+              const alive = l.status === 'active' && l.expires_at > now;
+              const unact = l.status === 'unactivated' || !l.expires_at;
               const days = alive ? Math.ceil((l.expires_at - now) / 86400) : 0;
+              const bCls = alive ? 'b-ok' : (unact ? 'b-pend' : 'b-bad');
+              const bTxt = alive ? 'Active' : (unact ? 'Unactivated' : 'Expired');
+              const actBtn = alive
+                ? `<button class="btn btn-ghost btn-sm" data-dev-act="${l.hw_id}" data-dev-renew="1">Renew +1 Yr</button>`
+                : `<button class="btn btn-sm" data-dev-act="${l.hw_id}" data-dev-renew="0">Activate (1 Cr)</button>`;
               return `<tr>
                 <td><code>${l.hw_id}</code></td>
                 <td>${l.device_label || '-'}</td>
-                <td>${fmtDate(l.expires_at)}${alive ? ` (${days}d)` : ''}</td>
-                <td><span class="badge ${alive ? 'b-ok' : 'b-bad'}">${alive ? 'Active' : 'Expired'}</span></td>
-                <td><button class="btn btn-ghost btn-sm" data-copy="${l.offline_token}">Copy Token</button></td>
+                <td>${l.platform || '-'}</td>
+                <td>${alive ? `${fmtDate(l.expires_at)} (${days}d)` : (unact ? '-' : fmtDate(l.expires_at))}</td>
+                <td><span class="badge ${bCls}">${bTxt}</span></td>
+                <td style="display:flex;gap:6px;">${actBtn}</td>
               </tr>`;
             }).join('')
-          : '<tr><td colspan="5" style="color:var(--muted);">No devices registered yet.</td></tr>';
+          : '<tr><td colspan="6" style="color:var(--muted);">No devices linked yet. Link your account in <code>10.0.0.1/admin</code> to see your devices here automatically.</td></tr>';
 
         $('ordBody').innerHTML = (d.orders || []).length
           ? d.orders.map((o) => {
@@ -557,27 +548,18 @@
         showAuthPane('paneLogin');
       };
 
-      async function activateDevice(renew) {
+      async function activateDevice(hwId, renew) {
         $('devMsg').className = 'msg';
-        $('devMsg').textContent = renew ? 'Renewing +1 year...' : 'Activating device...';
+        $('devMsg').textContent = renew ? `Renewing ${hwId} (+1 year)...` : `Activating ${hwId} (1 credit)...`;
         try {
-          const r = await api('/api/operator/activate', 'POST', {
-            hw_id: $('devHwid').value.trim(),
-            device_label: $('devLabel').value.trim(),
-            platform: $('devPlatform').value,
-            renew,
-          });
-          $('devHwid').value = '';
-          $('devLabel').value = '';
-          $('devMsg').textContent = `Success! Expires ${fmtDate(r.expires_at)} • Credits left: ${r.credits_left}`;
+          const r = await api('/api/operator/activate', 'POST', { hw_id: hwId, renew });
+          $('devMsg').textContent = `✓ ${hwId} active until ${fmtDate(r.expires_at)} • Credits left: ${r.credits_left}`;
           await loadOperator();
         } catch (e) {
           $('devMsg').className = 'msg err';
           $('devMsg').textContent = e.message;
         }
       }
-      $('btnActivateDev').onclick = () => activateDevice(false);
-      $('btnRenewDev').onclick = () => activateDevice(true);
 
       $('btnSubmitOrder').onclick = async () => {
         $('ordMsg').className = 'msg';
@@ -600,6 +582,11 @@
       };
 
       document.addEventListener('click', async (e) => {
+        const devBtn = e.target.closest('[data-dev-act]');
+        if (devBtn) {
+          await activateDevice(devBtn.dataset.devAct, devBtn.dataset.devRenew === '1');
+          return;
+        }
         const cp = e.target.closest('[data-copy]');
         if (cp && cp.dataset.copy) {
           try {

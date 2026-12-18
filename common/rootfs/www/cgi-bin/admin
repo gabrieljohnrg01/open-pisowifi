@@ -321,9 +321,11 @@ EOF
     _pw="$(echo "$BODY" | jsonfilter -e '@.password' 2>/dev/null)"
     [ -n "$_email" ] && [ -n "$_pw" ] || json_reply "400 Bad Request" '{"error":"Cloud email and password are required"}'
     _hwid="$(license_hw_id)"
+    _plat="orangepi"
+    [ -f /etc/openwifi/platform ] && _plat="$(tr -cd 'a-z0-9-' < /etc/openwifi/platform)"
     _api_url="$(license_api_url)"
     _pw_esc="$(printf '%s' "$_pw" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-    _req_json="{\"email\":\"${_email}\",\"password\":\"${_pw_esc}\",\"hw_id\":\"${_hwid}\"}"
+    _req_json="{\"email\":\"${_email}\",\"password\":\"${_pw_esc}\",\"hw_id\":\"${_hwid}\",\"platform\":\"${_plat}\"}"
     _resp="$(curl -sS --max-time 12 -H 'Content-Type: application/json' -d "$_req_json" "${_api_url}/api/v1/device-link" 2>/dev/null)"
     [ -n "$_resp" ] || json_reply "503 Service Unavailable" '{"error":"Unable to reach OpenPisoWiFi cloud (check WAN internet)"}'
     _ok="$(printf '%s' "$_resp" | jsonfilter -e '@.ok' 2>/dev/null)"

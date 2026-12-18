@@ -543,14 +543,14 @@
         </div>
 
         <div class="acct-group">
-          <div class="acct-label">Local Offline Admin Account</div>
+          <div class="acct-label">Admin Account</div>
           <div class="form-row">
             <div class="input-wrap">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="8" r="4"/>
                 <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
               </svg>
-              <input id="newAdminUser" type="text" placeholder="Admin username">
+              <input id="newAdminUser" type="text" placeholder="admin">
             </div>
             <div class="input-wrap">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -560,26 +560,6 @@
               <input id="newAdminPw" type="password" placeholder="New password (optional)">
             </div>
             <button id="btnSaveAdminPw" class="btn btn-primary btn-rect btn-mob-full">Save Admin</button>
-          </div>
-        </div>
-        <div class="acct-group" style="margin-top:12px;">
-          <div class="acct-label">Local Offline Operator Account</div>
-          <div class="form-row">
-            <div class="input-wrap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="8" r="4"/>
-                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-              </svg>
-              <input id="newOpUser" type="text" placeholder="Operator username">
-            </div>
-            <div class="input-wrap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="11" width="18" height="11" rx="2"/>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-              </svg>
-              <input id="newOpPw" type="password" placeholder="New password (optional)">
-            </div>
-            <button id="btnSaveOpPw" class="btn btn-purple btn-rect btn-mob-full">Save Operator</button>
           </div>
         </div>
         <p id="pwMsg" class="msg"></p>
@@ -687,19 +667,10 @@
                 <rect x="2" y="7" width="20" height="14" rx="2"/>
                 <path d="M16 3v4M8 3v4"/>
               </svg>
-              <input id="licLabel" type="text" placeholder="Device label (optional, e.g. Store 1 Ruijie)">
+              <input id="licLabel" type="text" placeholder="Device name (e.g. Store 1 Ruijie)">
             </div>
-            <button id="btnActivateOnline" class="btn btn-primary btn-rect btn-mob-full">Activate (1 Credit / 1 Yr)</button>
+            <button id="btnActivateOnline" class="btn btn-primary btn-rect btn-mob-full">Activate</button>
           </div>
-          <p id="licCloudHint" class="card-sub" style="margin-top:8px;">Uses your linked Cloud Account from <a href="#accountCard" style="color:#38bdf8;text-decoration:underline;">Account Settings</a>.</p>
-
-          <details class="lic-offline-box">
-            <summary>Offline Activation (paste signed token when router has no internet)</summary>
-            <div class="form-row" style="margin-top:10px;">
-              <input id="licOfflineToken" type="text" class="lic-token-input" placeholder="Paste OPW1.... offline token from Operator Console">
-              <button id="btnActivateOffline" class="btn btn-purple btn-rect btn-mob-full">Install Offline Token</button>
-            </div>
-          </details>
         </div>
         <p id="licMsg" class="msg"></p>
       </section>
