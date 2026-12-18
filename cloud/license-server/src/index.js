@@ -28,6 +28,42 @@ function randomOtp6() {
   return String(buf[0] % 1000000).padStart(6, '0');
 }
 
+function generateLicenseKey() {
+  const U = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const L = 'abcdefghijkmnopqrstuvwxyz';
+  const D = '23456789';
+  const S = '!@#$%&*+=';
+  const ALL = U + L + D + S;
+  const pick = (str) => {
+    const b = new Uint32Array(1);
+    crypto.getRandomValues(b);
+    return str[b[0] % str.length];
+  };
+  const chars = [pick(U), pick(L), pick(D), pick(S)];
+  for (let i = 0; i < 7; i++) chars.push(pick(ALL));
+  // Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i--) {
+    const b = new Uint32Array(1);
+    crypto.getRandomValues(b);
+    const j = b[0] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return 'opw-' + chars.join('');
+}
+
+async function mintKeys(env, operatorId, count) {
+  const now = nowSec();
+  const created = [];
+  for (let i = 0; i < count; i++) {
+    const k = generateLicenseKey();
+    await env.DB.prepare(
+      'INSERT INTO license_keys (key_code, operator_id, status, created_at) VALUES (?, ?, ?, ?)'
+    ).bind(k, operatorId, 'unused', now).run();
+    created.push(k);
+  }
+  return created;
+}
+
 function resolveCorsOrigin(req, env) {
   const origin = req.headers.get('Origin') || '';
   const allowed = [
@@ -452,6 +488,101 @@ export default {
       return json(req, env, { ok: true, message: 'Password updated! You can now sign in with your new password.' });
     }
 
+    // --- Device Activation via Yearly License Key (opw-XXXXXXXXXXX) ---
+    if (p === '/api/v1/activate-key' && req.method === 'POST') {
+      const body = await readJson(req);
+      const keyCode = String(body.license_key || '').trim();
+      const hwId = normHwid(body.hw_id);
+      const plat = String(body.platform || '').slice(0, 32);
+      if (!/^opw-[A-Za-z0-9!@#$%^&*+=_-]{11}$/.test(keyCode)) {
+        return json(req, env, { error: 'Invalid license key format (expected opw- followed by 11 characters)' }, 400);
+      }
+      if (!HWID_RE.test(hwId)) {
+        return json(req, env, { error: 'Invalid device Hardware ID' }, 400);
+      }
+      if (!env.LICENSE_PRIVATE_KEY) {
+        return json(req, env, { error: 'Server signing key not configured' }, 500);
+      }
+
+      const kRow = await env.DB.prepare('SELECT * FROM license_keys WHERE key_code = ?').bind(keyCode).first();
+      if (!kRow) return json(req, env, { error: 'License key not found' }, 404);
+
+      const op = await env.DB.prepare('SELECT * FROM operators WHERE id = ? AND active = 1').bind(kRow.operator_id).first();
+      if (!op) return json(req, env, { error: 'Operator account disabled' }, 403);
+
+      const now = nowSec();
+      const days = Math.max(1, Number(env.LICENSE_DAYS || 365));
+      const durationSec = days * 86400;
+
+      // Key already bound to another device
+      if (kRow.status !== 'unused' && kRow.hw_id && kRow.hw_id !== hwId) {
+        return json(req, env, { error: 'This license key is already activated on another device' }, 409);
+      }
+
+      // Idempotent retry / re-flash on the same device
+      if (kRow.status === 'active' && kRow.hw_id === hwId) {
+        const existingLic = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ?').bind(hwId).first();
+        if (existingLic && existingLic.expires_at > now) {
+          return json(req, env, {
+            ok: true,
+            already_active: true,
+            hw_id: hwId,
+            operator_name: op.name,
+            expires_at: existingLic.expires_at,
+            offline_token: packOfflineToken(existingLic.license_payload, existingLic.license_sig),
+          });
+        }
+        return json(req, env, { error: 'This license key has expired — enter a new key to renew for +1 year' }, 402);
+      }
+
+      // Claim unused key atomically
+      const claim = await env.DB.prepare(
+        'UPDATE license_keys SET status = ?, hw_id = ?, activated_at = ? WHERE key_code = ? AND status = ?'
+      ).bind('active', hwId, now, keyCode, 'unused').run();
+      if (!claim.meta || claim.meta.changes < 1) {
+        return json(req, env, { error: 'This license key has already been used' }, 409);
+      }
+
+      const existingDev = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ?').bind(hwId).first();
+      const baseStart = (existingDev && existingDev.expires_at > now) ? existingDev.expires_at : now;
+      const expiresAt = baseStart + durationSec;
+
+      const payload = buildLicensePayload({
+        hwId,
+        operatorName: op.name,
+        issuedAt: now,
+        expiresAt,
+        issuer: env.ISSUER || 'OpenPisoWiFi',
+      });
+      const sig = await signForUsign(payload, env.LICENSE_PRIVATE_KEY);
+
+      await env.DB.batch([
+        env.DB.prepare('UPDATE license_keys SET expires_at = ? WHERE key_code = ?').bind(expiresAt, keyCode),
+        env.DB.prepare(
+          `INSERT INTO licenses (hw_id, operator_id, device_label, platform, issued_at, expires_at, license_payload, license_sig, status, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+           ON CONFLICT(hw_id) DO UPDATE SET
+             operator_id = excluded.operator_id,
+             device_label = excluded.device_label,
+             platform = CASE WHEN excluded.platform != '' THEN excluded.platform ELSE licenses.platform END,
+             issued_at = excluded.issued_at,
+             expires_at = excluded.expires_at,
+             license_payload = excluded.license_payload,
+             license_sig = excluded.license_sig,
+             status = 'active',
+             updated_at = excluded.updated_at`
+        ).bind(hwId, op.id, keyCode, plat, now, expiresAt, payload, sig, now),
+      ]);
+
+      return json(req, env, {
+        ok: true,
+        hw_id: hwId,
+        operator_name: op.name,
+        expires_at: expiresAt,
+        offline_token: packOfflineToken(payload, sig),
+      });
+    }
+
     // --- Device Cloud Account Link API (router /admin Account Settings) ---
     if (p === '/api/v1/device-link' && req.method === 'POST') {
       const body = await readJson(req);
@@ -522,6 +653,9 @@ export default {
         const orderRows = await env.DB.prepare(
           'SELECT id, credits, amount_php, payment_method, reference_no, note, status, created_at, reviewed_at FROM credit_orders WHERE operator_id = ? ORDER BY created_at DESC LIMIT 20'
         ).bind(op.id).all();
+        const keyRows = await env.DB.prepare(
+          'SELECT key_code, hw_id, status, created_at, activated_at, expires_at FROM license_keys WHERE operator_id = ? ORDER BY CASE WHEN status = \'unused\' THEN 0 ELSE 1 END, created_at DESC LIMIT 200'
+        ).bind(op.id).all();
         const licenses = (licRows.results || []).map((r) => ({
           hw_id: r.hw_id,
           device_label: r.device_label,
@@ -535,6 +669,7 @@ export default {
           ok: true,
           price_php: Number(env.CREDIT_PRICE_PHP || 100),
           operator: { id: op.id, name: op.name, email: op.email, credits: op.credits, api_key: op.api_key },
+          keys: keyRows.results || [],
           licenses,
           ledger: ledgerRows.results || [],
           orders: orderRows.results || [],
@@ -580,10 +715,22 @@ export default {
       if (p === '/api/super/operators' && req.method === 'GET') {
         const rows = await env.DB.prepare(
           `SELECT o.id, o.name, o.email, o.api_key, o.credits, o.active, o.created_at,
-                  (SELECT COUNT(*) FROM licenses l WHERE l.operator_id = o.id) AS device_count
+                  (SELECT COUNT(*) FROM licenses l WHERE l.operator_id = o.id) AS device_count,
+                  (SELECT COUNT(*) FROM license_keys k WHERE k.operator_id = o.id AND k.status = 'unused') AS unused_keys
            FROM operators o ORDER BY o.created_at DESC`
         ).all();
         return json(req, env, { ok: true, operators: rows.results || [] });
+      }
+
+      if (p === '/api/super/keys/issue' && req.method === 'POST') {
+        const body = await readJson(req);
+        const opId = String(body.operator_id || '').trim();
+        const count = Math.floor(Number(body.count || 1));
+        if (!opId || count < 1 || count > 100) return json(req, env, { error: 'operator_id and count (1..100) required' }, 400);
+        const op = await env.DB.prepare('SELECT id FROM operators WHERE id = ?').bind(opId).first();
+        if (!op) return json(req, env, { error: 'Operator not found' }, 404);
+        const keys = await mintKeys(env, opId, count);
+        return json(req, env, { ok: true, issued: keys.length, keys });
       }
 
       if (p === '/api/super/credits' && req.method === 'POST') {
@@ -635,13 +782,8 @@ export default {
         const mark = await env.DB.prepare('UPDATE credit_orders SET status = ?, reviewed_at = ? WHERE id = ? AND status = ?')
           .bind('approved', now, orderId, 'pending').run();
         if (!mark.meta || mark.meta.changes < 1) return json(req, env, { error: 'Order already reviewed' }, 409);
-        await env.DB.prepare('UPDATE operators SET credits = credits + ? WHERE id = ?')
-          .bind(ord.credits, ord.operator_id).run();
-        const opRow = await env.DB.prepare('SELECT credits FROM operators WHERE id = ?').bind(ord.operator_id).first();
-        await env.DB.prepare(
-          'INSERT INTO credit_ledger (operator_id, delta, balance_after, reason, created_at) VALUES (?, ?, ?, ?, ?)'
-        ).bind(ord.operator_id, ord.credits, opRow.credits, `Approved order ${orderId} (${ord.payment_method} ${ord.reference_no})`, now).run();
-        return json(req, env, { ok: true, status: 'approved', credits: opRow.credits });
+        const keys = await mintKeys(env, ord.operator_id, ord.credits);
+        return json(req, env, { ok: true, status: 'approved', issued_keys: keys.length, keys });
       }
 
       if (p === '/api/super/licenses' && req.method === 'GET') {

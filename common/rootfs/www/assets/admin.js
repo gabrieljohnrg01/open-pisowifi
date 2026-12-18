@@ -78,8 +78,8 @@
             ? 'Read-Only Mode — Yearly License Expired'
             : 'Read-Only Mode — Device License Required';
           $('licenseBannerSub').textContent = isAdmin
-            ? 'Activate or renew with 1 Operator Credit (1-year subscription) below to unlock editing & controls.'
-            : 'Ask your Admin to activate or renew this device license (1 credit / year) to unlock controls.';
+            ? 'Enter your yearly License Key (opw-...) below to unlock editing & controls.'
+            : 'Ask your Admin to activate or renew this device with a yearly License Key (opw-...).';
         }
       }
       if ($('licBadge')) {
@@ -360,30 +360,20 @@
     $('btnActivateOnline').addEventListener('click', async () => {
       const btn = $('btnActivateOnline');
       const msg = $('licMsg');
-      const email = $('licEmail') ? $('licEmail').value.trim() : '';
-      const password = $('licPass') ? $('licPass').value : '';
-      const renew = btn.dataset.renew === '1';
+      const license_key = $('licKeyInput') ? $('licKeyInput').value.trim() : '';
+      if (!/^opw-.{11}$/.test(license_key)) {
+        msg.className = 'msg err';
+        msg.textContent = 'Enter a valid License Key starting with opw- (15 characters total).';
+        return;
+      }
       btn.disabled = true;
       msg.className = 'msg';
+      msg.textContent = 'Activating yearly license key...';
       try {
-        if (email && password) {
-          msg.textContent = 'Verifying portal account...';
-          const lk = await adminApi('cloud-link', 'POST', { email, password });
-          if ($('licPass')) $('licPass').value = '';
-          if (lk.license_synced && !renew) {
-            msg.textContent = `✓ License active! (${lk.credits ?? 0} credits remaining).`;
-            loadDashboard();
-            return;
-          }
-        } else if (btn.dataset.cloudLinked !== '1') {
-          msg.className = 'msg err';
-          msg.textContent = 'Enter your open-pisowifi.pages.dev email and password to activate.';
-          return;
-        }
-        msg.textContent = renew ? 'Renewing yearly license (1 credit)...' : 'Activating yearly license (1 credit)...';
-        const res = await adminApi('license-activate', 'POST', { renew });
+        await adminApi('license-activate', 'POST', { license_key });
+        if ($('licKeyInput')) $('licKeyInput').value = '';
         msg.className = 'msg';
-        msg.textContent = `✓ License active! Credits remaining: ${res.credits_left ?? '-'}.`;
+        msg.textContent = '✓ License key activated! Yearly subscription is now active.';
         loadDashboard();
       } catch (e) {
         msg.className = 'msg err';

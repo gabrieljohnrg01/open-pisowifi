@@ -319,18 +319,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (action === 'license-activate') {
       if (!needAdmin()) return;
-      if (!state.cloud.linked && String(body.api_key || '').trim() !== 'opk_demo') {
-        return sendJson(res, 400, { error: 'Link your Cloud Account in Account Settings first' });
-      }
-      if (state.simOperatorCredits < 1) {
-        return sendJson(res, 402, { error: 'Insufficient credits' });
+      const k = String(body.license_key || '').trim();
+      if (!/^opw-.{11}$/.test(k)) {
+        return sendJson(res, 400, { error: 'Enter a valid License Key (e.g. opw-A7#k9M!2pQ@)' });
       }
       const now = nowSec();
       const cur = licView();
-      if (cur.active && !body.renew) {
-        return sendJson(res, 200, { ok: true, credits_left: state.simOperatorCredits, license: cur });
-      }
-      state.simOperatorCredits -= 1;
       const base = cur.active ? state.license.expires_at : now;
       state.license = {
         ...state.license,
@@ -340,7 +334,7 @@ const server = http.createServer(async (req, res) => {
         issued_at: now,
         expires_at: base + 365 * 86400,
       };
-      return sendJson(res, 200, { ok: true, credits_left: state.simOperatorCredits, license: licView() });
+      return sendJson(res, 200, { ok: true, license: licView() });
     }
     if (action === 'license-install-offline') {
       if (!needAdmin()) return;

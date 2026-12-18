@@ -72,6 +72,18 @@ CREATE TABLE IF NOT EXISTS licenses (
   FOREIGN KEY (operator_id) REFERENCES operators(id)
 );
 
+CREATE TABLE IF NOT EXISTS license_keys (
+  key_code TEXT PRIMARY KEY,
+  operator_id TEXT NOT NULL,
+  hw_id TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'unused',
+  created_at INTEGER NOT NULL,
+  activated_at INTEGER DEFAULT 0,
+  expires_at INTEGER DEFAULT 0,
+  FOREIGN KEY (operator_id) REFERENCES operators(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_keys_operator ON license_keys(operator_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_otp_lookup ON verification_codes(email, purpose, used, expires_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ledger_operator ON credit_ledger(operator_id, created_at DESC);
