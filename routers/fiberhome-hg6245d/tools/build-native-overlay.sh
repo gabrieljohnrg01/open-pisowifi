@@ -7,7 +7,7 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)"
 TARGET_DIR="$REPO_ROOT/routers/fiberhome-hg6245d"
 COMMON_WWW="$REPO_ROOT/common/rootfs/www"
-OUT_ARG="\${1:-$REPO_ROOT/build/fiberhome-hg6245d-brazil-overlay}"
+OUT_ARG="${1:-$REPO_ROOT/build/fiberhome-hg6245d-brazil-overlay}"
 OUT="$(mkdir -p "$(dirname "$OUT_ARG")" && CDPATH= cd -- "$(dirname "$OUT_ARG")" && pwd)/$(basename "$OUT_ARG")"
 APP="$OUT/fhconf/data/openwifi"
 
