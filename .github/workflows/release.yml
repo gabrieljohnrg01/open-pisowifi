@@ -1,0 +1,119 @@
+name: Publish Firmware Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+      openwrt_ver:
+        description: 'OpenWrt version'
+        default: '24.10.5'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-orangepi:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tar zstd make python3 gawk unzip file
+          npm install -g esbuild
+
+      - name: Build Orange Pi One SD-card image
+        env:
+          OPENWRT_VER: ${{ inputs.openwrt_ver || '24.10.5' }}
+          TARGET: sunxi
+          SUBTARGET: cortexa7
+          PROFILE: xunlong_orangepi-one
+        run: |
+          chmod +x orangepi/build-orangepi.sh
+          ./orangepi/build-orangepi.sh
+
+      - name: Upload Orange Pi artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-orangepi
+          path: orangepi/out/*sdcard.img.gz
+
+  build-ruijie:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tar zstd make python3 python3-pip gawk unzip file
+          npm install -g esbuild
+
+      - name: Build ESP8266 coinbox.bin
+        run: |
+          python3 -m pip install --break-system-packages platformio
+          mkdir -p routers/ruijie-ew1200g-pro/esp8266-coinbox/src routers/ruijie-ew1200g-pro/out routers/ruijie-ew1200g-pro/rootfs/etc/openwifi
+          cp routers/ruijie-ew1200g-pro/esp8266-coinbox/openwifi_coinbox.ino routers/ruijie-ew1200g-pro/esp8266-coinbox/src/main.cpp
+          pio run -d routers/ruijie-ew1200g-pro/esp8266-coinbox
+          cp routers/ruijie-ew1200g-pro/esp8266-coinbox/.pio/build/nodemcuv2/firmware.bin routers/ruijie-ew1200g-pro/out/openwifi-coinbox-esp8266.bin
+          cp routers/ruijie-ew1200g-pro/esp8266-coinbox/.pio/build/nodemcuv2/firmware.bin routers/ruijie-ew1200g-pro/rootfs/etc/openwifi/coinbox.bin
+
+      - name: Build Ruijie RG-EW1200G PRO v1.1 sysupgrade.bin
+        env:
+          OPENWRT_VER: ${{ inputs.openwrt_ver || '24.10.5' }}
+          TARGET: ramips
+          SUBTARGET: mt7621
+          PROFILE: ruijie_rg-ew1200g-pro-v1.1
+        run: |
+          chmod +x routers/ruijie-ew1200g-pro/build.sh
+          ./routers/ruijie-ew1200g-pro/build.sh
+
+      - name: Upload Ruijie artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ruijie
+          path: |
+            routers/ruijie-ew1200g-pro/out/*sysupgrade.bin
+            routers/ruijie-ew1200g-pro/out/openwifi-coinbox-esp8266.bin
+
+  publish-release:
+    needs: [build-orangepi, build-ruijie]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-files
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.version || github.ref_name }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" release-files/* --clobber
+          else
+            gh release create "$TAG_NAME" release-files/* \
+              --title "OpenPisoWiFi ${TAG_NAME}" \
+              --notes "Automated OpenPisoWiFi ${TAG_NAME} firmware release (Orange Pi One SD-card .img.gz, Ruijie RG-EW1200G PRO v1.1 sysupgrade.bin, and ESP8266 coinbox.bin). Default Admin login: http://10.0.0.1/admin (admin / admin)." \
+              --latest
+          fi

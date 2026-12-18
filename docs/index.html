@@ -506,7 +506,8 @@
         if (!res.ok) return;
         const rel = await res.json();
         const assets = Array.isArray(rel.assets) ? rel.assets : [];
-        const opi = assets.find((a) => /orangepi.*\.img\.gz$/i.test(a.name));
+        const opi = assets.find((a) => /orangepi.*ext4.*\.img\.gz$/i.test(a.name))
+          || assets.find((a) => /orangepi.*\.img\.gz$/i.test(a.name));
         const ruijie = assets.find((a) => /ruijie.*sysupgrade\.bin$/i.test(a.name));
         const coinbox = assets.find((a) => /coinbox.*\.bin$/i.test(a.name));
         if (opi) {
