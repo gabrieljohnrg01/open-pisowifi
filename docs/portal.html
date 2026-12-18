@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenPisoWiFi — Operator Portal &amp; Credits</title>
+  <link rel="icon" type="image/svg+xml" href="./logo.svg">
+  <style>
+    :root {
+      --bg:#050a18; --bg2:#0b132b; --card:rgba(15,23,42,.78);
+      --border:rgba(148,163,184,.18); --text:#f1f5f9; --muted:#94a3b8;
+      --cyan:#38bdf8; --blue:#0ea5e9; --purple:#8b5cf6; --green:#10b981; --amber:#f59e0b; --red:#ef4444;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+      color:var(--text); min-height:100vh; line-height:1.5;
+      background:
+        radial-gradient(850px 440px at 15% -10%,rgba(14,165,233,.22),transparent 60%),
+        radial-gradient(650px 400px at 85% 5%,rgba(139,92,246,.16),transparent 60%),
+        linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);
+    }
+    a { color:inherit; text-decoration:none; }
+    .wrap { max-width:1040px; margin:0 auto; padding:0 20px 48px; }
+    .nav {
+      position:sticky; top:0; z-index:20;
+      backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+      background:rgba(5,10,24,.78); border-bottom:1px solid var(--border);
+      margin-bottom:28px;
+    }
+    .nav-inner { max-width:1040px; margin:0 auto; padding:0 20px; height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.15rem; }
+    .brand img { width:34px; height:34px; filter:drop-shadow(0 0 10px rgba(56,189,248,.45)); }
+    .brand .accent { background:linear-gradient(90deg,var(--cyan),#818cf8); -webkit-background-clip:text; background-clip:text; color:transparent; }
+    .nav-right { display:flex; align-items:center; gap:10px; }
+
+    .btn {
+      display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      padding:10px 16px; border-radius:10px; font-weight:700; font-size:.88rem;
+      border:1px solid transparent; cursor:pointer; color:#fff;
+      background:linear-gradient(135deg,#0ea5e9,#6366f1);
+      transition:transform .12s ease,opacity .12s ease;
+    }
+    .btn:hover { transform:translateY(-1px); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+    .btn-ghost { background:rgba(15,23,42,.75); border-color:var(--border); color:var(--text); }
+    .btn-green { background:linear-gradient(135deg,#10b981,#059669); }
+    .btn-red { background:rgba(239,68,68,.18); border-color:rgba(239,68,68,.4); color:#fca5a5; }
+    .btn-sm { padding:7px 12px; font-size:.8rem; border-radius:8px; }
+
+    .card {
+      background:var(--card); border:1px solid var(--border); border-radius:16px;
+      padding:20px; margin-bottom:18px; backdrop-filter:blur(12px);
+    }
+    .card h2 { margin:0 0 4px; font-size:1.15rem; }
+    .sub { margin:0 0 14px; color:var(--muted); font-size:.86rem; }
+
+    .auth-box { max-width:460px; margin:24px auto; }
+    .tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+    .tab {
+      flex:1; min-width:95px; padding:9px 10px; border-radius:10px;
+      border:1px solid var(--border); background:rgba(15,23,42,.7);
+      color:var(--muted); font-weight:700; font-size:.82rem; cursor:pointer; text-align:center;
+    }
+    .tab.active { color:#fff; border-color:var(--cyan); background:rgba(14,165,233,.2); }
+
+    .field { display:flex; flex-direction:column; gap:5px; margin-bottom:12px; flex:1; min-width:170px; }
+    .field label { font-size:.78rem; color:var(--muted); font-weight:600; }
+    input, select {
+      width:100%; padding:10px 12px; border-radius:10px;
+      border:1px solid var(--border); background:#081024; color:var(--text); font-size:.9rem;
+    }
+    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+
+    .kpi-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+    .kpi-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; }
+    .kpi-label { font-size:.78rem; color:var(--muted); font-weight:600; }
+    .kpi-val { font-size:1.7rem; font-weight:800; color:var(--cyan); margin-top:2px; }
+
+    .pkg-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+    .pkg {
+      padding:12px; border-radius:12px; border:1px solid var(--border);
+      background:rgba(8,16,36,.75); cursor:pointer; text-align:center;
+    }
+    .pkg.sel { border-color:var(--cyan); background:rgba(14,165,233,.16); }
+    .pkg strong { display:block; font-size:1.05rem; }
+    .pkg span { font-size:.82rem; color:var(--cyan); font-weight:700; }
+
+    .pay-note {
+      padding:12px 14px; border-radius:10px; margin-bottom:14px;
+      background:rgba(56,189,248,.09); border:1px solid rgba(56,189,248,.25);
+      font-size:.84rem; color:#cbd5e1;
+    }
+
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.84rem; }
+    th,td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; }
+
+    .badge { padding:3px 9px; border-radius:999px; font-size:.74rem; font-weight:700; }
+    .b-ok { background:rgba(16,185,129,.16); color:#34d399; }
+    .b-pend { background:rgba(245,158,11,.16); color:#fbbf24; }
+    .b-bad { background:rgba(239,68,68,.16); color:#f87171; }
+    code { background:#081024; padding:3px 7px; border-radius:6px; color:#7dd3fc; font-size:.82rem; }
+    .msg { margin:10px 0 0; font-size:.85rem; color:var(--cyan); word-break:break-word; }
+    .err { color:#f87171; }
+    .hidden { display:none !important; }
+    @media (max-width:720px) { .kpi-grid, .pkg-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="./" class="brand">
+        <img src="./logo.svg" alt="Open-PisoWiFi">
+        <span>Open<span class="accent">PisoWiFi</span></span>
+      </a>
+      <div class="nav-right">
+        <a href="./" class="btn btn-ghost btn-sm">Downloads</a>
+        <button id="btnSignOut" class="btn btn-red btn-sm hidden">Sign Out</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <!-- Auth Gate -->
+    <section id="authView" class="card auth-box">
+      <h2>Operator Portal</h2>
+      <p class="sub">Sign in or register to buy yearly credits (1 Credit = 1 Year) and manage your Piso WiFi devices.</p>
+      <div class="tabs">
+        <button class="tab active" data-auth-tab="login">Sign In</button>
+        <button class="tab" data-auth-tab="register">Register</button>
+        <button class="tab" data-auth-tab="apikey">API Key</button>
+        <button class="tab" data-auth-tab="super">Super-Admin</button>
+      </div>
+
+      <div id="paneLogin">
+        <div class="field"><label>Email</label><input id="loginEmail" type="email" placeholder="you@example.com"></div>
+        <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Password"></div>
+        <button id="btnLogin" class="btn" style="width:100%;">Sign In</button>
+      </div>
+
+      <div id="paneRegister" class="hidden">
+        <div class="field"><label>Full Name / Shop Name</label><input id="regName" type="text" placeholder="Juan Dela Cruz WiFi"></div>
+        <div class="field"><label>Email</label><input id="regEmail" type="email" placeholder="you@example.com"></div>
+        <div class="field"><label>Password (min 6 chars)</label><input id="regPass" type="password" placeholder="Create password"></div>
+        <button id="btnRegister" class="btn" style="width:100%;">Create Operator Account</button>
+      </div>
+
+      <div id="paneApikey" class="hidden">
+        <div class="field"><label>Operator API Key</label><input id="apiKeyInput" type="password" placeholder="opk_..."></div>
+        <button id="btnApiKeyLogin" class="btn" style="width:100%;">Continue with API Key</button>
+      </div>
+
+      <div id="paneSuper" class="hidden">
+        <div class="field"><label>Super-Admin Key</label><input id="superKeyInput" type="password" placeholder="SUPER_ADMIN_KEY"></div>
+        <button id="btnSuperLogin" class="btn" style="width:100%;">Open Super-Admin Console</button>
+      </div>
+
+      <p id="authMsg" class="msg"></p>
+    </section>
+
+    <!-- Operator Dashboard -->
+    <div id="opView" class="hidden">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Available Credits (1 Credit = 1 Year)</div>
+          <div class="kpi-val" id="kpiCredits">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Licensed Devices</div>
+          <div class="kpi-val" id="kpiDevices">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Operator API Key (for Online Router Activation)</div>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+            <code id="myApiKey" style="overflow:hidden;text-overflow:ellipsis;">opk_...</code>
+            <button id="btnCopyKey" class="btn btn-ghost btn-sm">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Register / Renew Device -->
+      <section class="card">
+        <h2>Register or Renew a Device</h2>
+        <p class="sub">Copy the Hardware ID from your router's <code>http://10.0.0.1/admin</code> License card. 1 Credit activates or renews for <strong>365 days</strong>.</p>
+        <div class="row">
+          <div class="field"><label>Hardware ID</label><input id="devHwid" placeholder="OPW-XXXX-XXXX-XXXX"></div>
+          <div class="field"><label>Device Label</label><input id="devLabel" placeholder="e.g. Store 1 Ruijie"></div>
+          <div class="field" style="max-width:150px;">
+            <label>Platform</label>
+            <select id="devPlatform"><option value="ruijie">Ruijie Router</option><option value="orangepi">Orange Pi</option></select>
+          </div>
+          <button id="btnActivateDev" class="btn">Activate (1 Credit)</button>
+          <button id="btnRenewDev" class="btn btn-ghost">Renew +1 Year</button>
+        </div>
+        <p id="devMsg" class="msg"></p>
+      </section>
+
+      <!-- Registered Devices -->
+      <section class="card">
+        <h2>My Registered Devices</h2>
+        <p class="sub">Copy the Offline Token to paste into <code>/admin</code> if your vendo has no internet yet.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Hardware ID</th><th>Label</th><th>Expires</th><th>Status</th><th>Offline Token</th></tr></thead>
+            <tbody id="devBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Buy Credits -->
+      <section class="card">
+        <h2>Buy Yearly Credits</h2>
+        <p class="sub">Choose a credit pack, send payment via GCash / Maya / Bank Transfer, and submit your reference number for approval.</p>
+        <div class="pkg-grid" id="pkgGrid">
+          <div class="pkg sel" data-qty="1"><strong>1 Credit</strong><span>1 Device / 1 Year</span></div>
+          <div class="pkg" data-qty="5"><strong>5 Credits</strong><span>5 Devices / 1 Year</span></div>
+          <div class="pkg" data-qty="10"><strong>10 Credits</strong><span>10 Devices / 1 Year</span></div>
+        </div>
+        <div class="pay-note" id="paySummary">
+          Selected: <strong>1 Credit</strong> &bull; Total: <strong id="payTotal">PHP 300</strong>. Send payment and enter your transaction reference below — credits are added once approved.
+        </div>
+        <div class="row">
+          <div class="field" style="max-width:130px;"><label>Credits</label><input id="ordCredits" type="number" min="1" max="500" value="1"></div>
+          <div class="field" style="max-width:160px;">
+            <label>Payment Method</label>
+            <select id="ordMethod"><option>GCash</option><option>Maya</option><option>Bank Transfer</option></select>
+          </div>
+          <div class="field"><label>Reference Number</label><input id="ordRef" placeholder="e.g. 1029384756"></div>
+          <div class="field"><label>Sender Name / Note</label><input id="ordNote" placeholder="Optional"></div>
+          <button id="btnSubmitOrder" class="btn btn-green">Submit Credit Order</button>
+        </div>
+        <p id="ordMsg" class="msg"></p>
+
+        <div class="table-wrap" style="margin-top:16px;">
+          <table>
+            <thead><tr><th>Order ID</th><th>Credits</th><th>Amount</th><th>Method / Ref</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody id="ordBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Credit Ledger -->
+      <section class="card">
+        <h2>Credit History</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Change</th><th>Balance</th><th>Reason</th><th>Device</th><th>Date</th></tr></thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Super-Admin Dashboard -->
+    <div id="superView" class="hidden">
+      <section class="card">
+        <h2>Pending &amp; Recent Credit Orders</h2>
+        <p class="sub">Verify the payment reference and approve to automatically add credits to the operator's account.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Operator</th><th>Credits</th><th>Amount</th><th>Method / Ref</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="superOrdersBody"></tbody>
+          </table>
+        </div>
+        <p id="superOrdMsg" class="msg"></p>
+      </section>
+
+      <section class="card">
+        <h2>Operators &amp; Manual Credit Top-Up</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Devices</th><th>Credits</th><th>Quick Top-Up</th></tr></thead>
+            <tbody id="superOpsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const API_BASE = localStorage.getItem('opw_license_api') || 'https://open-pisowifi-license.gabrieljohnrg01.workers.dev';
+      const $ = (id) => document.getElementById(id);
+      const fmtDate = (ts) => ts ? new Date(ts * 1000).toISOString().slice(0, 10) : '-';
+
+      let unitPricePhp = 300;
+      let opKey = sessionStorage.getItem('opw_op_key') || '';
+      let superKey = sessionStorage.getItem('opw_super_key') || '';
+
+      async function api(path, method = 'GET', body, bearer = '') {
+        const headers = { 'Content-Type': 'application/json' };
+        if (bearer) headers.Authorization = 'Bearer ' + bearer;
+        const res = await fetch(API_BASE + path, {
+          method,
+          headers,
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data;
+      }
+
+      // Auth tabs
+      document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll('[data-auth-tab]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const t = btn.dataset.authTab;
+          ['Login', 'Register', 'Apikey', 'Super'].forEach((n) => {
+            $('pane' + n).classList.toggle('hidden', n.toLowerCase() !== t);
+          });
+          $('authMsg').textContent = '';
+        };
+      });
+
+      function updatePaySummary() {
+        const qty = Math.max(1, Number($('ordCredits').value || 1));
+        $('paySummary').innerHTML = `Selected: <strong>${qty} Credit${qty > 1 ? 's' : ''}</strong> (${qty} device-year${qty > 1 ? 's' : ''}) &bull; Total: <strong>PHP ${(qty * unitPricePhp).toLocaleString()}</strong>. Send payment and enter your reference number below.`;
+      }
+
+      document.querySelectorAll('#pkgGrid .pkg').forEach((el) => {
+        el.onclick = () => {
+          document.querySelectorAll('#pkgGrid .pkg').forEach((p) => p.classList.remove('sel'));
+          el.classList.add('sel');
+          $('ordCredits').value = el.dataset.qty;
+          updatePaySummary();
+        };
+      });
+      $('ordCredits').addEventListener('input', updatePaySummary);
+
+      async function loadOperator() {
+        const d = await api('/api/operator/me', 'GET', null, opKey);
+        unitPricePhp = d.price_php || 300;
+        updatePaySummary();
+        $('authView').classList.add('hidden');
+        $('superView').classList.add('hidden');
+        $('opView').classList.remove('hidden');
+        $('btnSignOut').classList.remove('hidden');
+
+        const now = Math.floor(Date.now() / 1000);
+        const activeCount = (d.licenses || []).filter((l) => l.expires_at > now).length;
+        $('kpiCredits').textContent = d.operator.credits;
+        $('kpiDevices').textContent = activeCount;
+        $('myApiKey').textContent = d.operator.api_key;
+        $('btnCopyKey').dataset.copy = d.operator.api_key;
+
+        $('devBody').innerHTML = (d.licenses || []).length
+          ? d.licenses.map((l) => {
+              const alive = l.expires_at > now;
+              const days = alive ? Math.ceil((l.expires_at - now) / 86400) : 0;
+              return `<tr>
+                <td><code>${l.hw_id}</code></td>
+                <td>${l.device_label || '-'}</td>
+                <td>${fmtDate(l.expires_at)}${alive ? ` (${days}d)` : ''}</td>
+                <td><span class="badge ${alive ? 'b-ok' : 'b-bad'}">${alive ? 'Active' : 'Expired'}</span></td>
+                <td><button class="btn btn-ghost btn-sm" data-copy="${l.offline_token}">Copy Token</button></td>
+              </tr>`;
+            }).join('')
+          : '<tr><td colspan="5" style="color:var(--muted);">No devices registered yet.</td></tr>';
+
+        $('ordBody').innerHTML = (d.orders || []).length
+          ? d.orders.map((o) => {
+              const cls = o.status === 'approved' ? 'b-ok' : (o.status === 'rejected' ? 'b-bad' : 'b-pend');
+              return `<tr>
+                <td><code>${o.id}</code></td>
+                <td><strong>+${o.credits}</strong></td>
+                <td>PHP ${o.amount_php}</td>
+                <td>${o.payment_method} &bull; ${o.reference_no}</td>
+                <td><span class="badge ${cls}">${o.status}</span></td>
+                <td>${fmtDate(o.created_at)}</td>
+              </tr>`;
+            }).join('')
+          : '<tr><td colspan="6" style="color:var(--muted);">No credit orders yet.</td></tr>';
+
+        $('ledgerBody').innerHTML = (d.ledger || []).length
+          ? d.ledger.map((g) => `<tr>
+              <td style="font-weight:700;color:${g.delta >= 0 ? '#34d399' : '#f87171'};">${g.delta >= 0 ? '+' : ''}${g.delta}</td>
+              <td>${g.balance_after}</td>
+              <td>${g.reason}</td>
+              <td>${g.ref_hw_id ? `<code>${g.ref_hw_id}</code>` : '-'}</td>
+              <td>${fmtDate(g.created_at)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="5" style="color:var(--muted);">No credit activity yet.</td></tr>';
+      }
+
+      async function loadSuper() {
+        const [ords, ops] = await Promise.all([
+          api('/api/super/orders', 'GET', null, superKey),
+          api('/api/super/operators', 'GET', null, superKey),
+        ]);
+        $('authView').classList.add('hidden');
+        $('opView').classList.add('hidden');
+        $('superView').classList.remove('hidden');
+        $('btnSignOut').classList.remove('hidden');
+
+        $('superOrdersBody').innerHTML = (ords.orders || []).length
+          ? ords.orders.map((o) => {
+              const cls = o.status === 'approved' ? 'b-ok' : (o.status === 'rejected' ? 'b-bad' : 'b-pend');
+              const acts = o.status === 'pending'
+                ? `<button class="btn btn-green btn-sm" data-approve="${o.id}">Approve +${o.credits}</button> <button class="btn btn-red btn-sm" data-reject="${o.id}">Reject</button>`
+                : '-';
+              return `<tr>
+                <td>${o.operator_name}<br><span style="color:var(--muted);font-size:.76rem;">${o.operator_email}</span></td>
+                <td><strong>+${o.credits}</strong></td>
+                <td>PHP ${o.amount_php}</td>
+                <td>${o.payment_method} &bull; <code>${o.reference_no}</code></td>
+                <td><span class="badge ${cls}">${o.status}</span></td>
+                <td>${acts}</td>
+              </tr>`;
+            }).join('')
+          : '<tr><td colspan="6" style="color:var(--muted);">No credit orders yet.</td></tr>';
+
+        $('superOpsBody').innerHTML = (ops.operators || []).length
+          ? ops.operators.map((o) => `<tr>
+              <td>${o.name}</td>
+              <td>${o.email}</td>
+              <td>${o.device_count}</td>
+              <td><strong>${o.credits}</strong></td>
+              <td><button class="btn btn-ghost btn-sm" data-topup="${o.id}" data-delta="1">+1</button> <button class="btn btn-ghost btn-sm" data-topup="${o.id}" data-delta="5">+5</button></td>
+            </tr>`).join('')
+          : '<tr><td colspan="5" style="color:var(--muted);">No operators yet.</td></tr>';
+      }
+
+      $('btnLogin').onclick = async () => {
+        $('authMsg').className = 'msg';
+        $('authMsg').textContent = 'Signing in...';
+        try {
+          const r = await api('/api/auth/login', 'POST', {
+            email: $('loginEmail').value.trim(),
+            password: $('loginPass').value,
+          });
+          opKey = r.api_key;
+          sessionStorage.setItem('opw_op_key', opKey);
+          await loadOperator();
+        } catch (e) {
+          $('authMsg').className = 'msg err';
+          $('authMsg').textContent = e.message;
+        }
+      };
+
+      $('btnRegister').onclick = async () => {
+        $('authMsg').className = 'msg';
+        $('authMsg').textContent = 'Creating account...';
+        try {
+          const r = await api('/api/auth/register', 'POST', {
+            name: $('regName').value.trim(),
+            email: $('regEmail').value.trim(),
+            password: $('regPass').value,
+          });
+          opKey = r.api_key;
+          sessionStorage.setItem('opw_op_key', opKey);
+          await loadOperator();
+        } catch (e) {
+          $('authMsg').className = 'msg err';
+          $('authMsg').textContent = e.message;
+        }
+      };
+
+      $('btnApiKeyLogin').onclick = async () => {
+        opKey = $('apiKeyInput').value.trim();
+        $('authMsg').className = 'msg';
+        $('authMsg').textContent = 'Loading account...';
+        try {
+          sessionStorage.setItem('opw_op_key', opKey);
+          await loadOperator();
+        } catch (e) {
+          opKey = '';
+          sessionStorage.removeItem('opw_op_key');
+          $('authMsg').className = 'msg err';
+          $('authMsg').textContent = e.message;
+        }
+      };
+
+      $('btnSuperLogin').onclick = async () => {
+        superKey = $('superKeyInput').value.trim();
+        $('authMsg').className = 'msg';
+        $('authMsg').textContent = 'Signing in...';
+        try {
+          sessionStorage.setItem('opw_super_key', superKey);
+          await loadSuper();
+        } catch (e) {
+          superKey = '';
+          sessionStorage.removeItem('opw_super_key');
+          $('authMsg').className = 'msg err';
+          $('authMsg').textContent = e.message;
+        }
+      };
+
+      $('btnSignOut').onclick = () => {
+        opKey = ''; superKey = '';
+        sessionStorage.removeItem('opw_op_key');
+        sessionStorage.removeItem('opw_super_key');
+        $('opView').classList.add('hidden');
+        $('superView').classList.add('hidden');
+        $('btnSignOut').classList.add('hidden');
+        $('authView').classList.remove('hidden');
+        $('authMsg').textContent = '';
+      };
+
+      async function activateDevice(renew) {
+        $('devMsg').className = 'msg';
+        $('devMsg').textContent = renew ? 'Renewing +1 year...' : 'Activating device...';
+        try {
+          const r = await api('/api/operator/activate', 'POST', {
+            hw_id: $('devHwid').value.trim(),
+            device_label: $('devLabel').value.trim(),
+            platform: $('devPlatform').value,
+            renew,
+          }, opKey);
+          $('devHwid').value = '';
+          $('devLabel').value = '';
+          $('devMsg').textContent = `Success! Expires ${fmtDate(r.expires_at)} • Credits left: ${r.credits_left}`;
+          await loadOperator();
+        } catch (e) {
+          $('devMsg').className = 'msg err';
+          $('devMsg').textContent = e.message;
+        }
+      }
+      $('btnActivateDev').onclick = () => activateDevice(false);
+      $('btnRenewDev').onclick = () => activateDevice(true);
+
+      $('btnSubmitOrder').onclick = async () => {
+        $('ordMsg').className = 'msg';
+        $('ordMsg').textContent = 'Submitting order...';
+        try {
+          const r = await api('/api/operator/orders', 'POST', {
+            credits: Number($('ordCredits').value || 1),
+            payment_method: $('ordMethod').value,
+            reference_no: $('ordRef').value.trim(),
+            note: $('ordNote').value.trim(),
+          }, opKey);
+          $('ordRef').value = '';
+          $('ordNote').value = '';
+          $('ordMsg').textContent = `Order ${r.order.id} submitted! Credits will be added once payment is verified.`;
+          await loadOperator();
+        } catch (e) {
+          $('ordMsg').className = 'msg err';
+          $('ordMsg').textContent = e.message;
+        }
+      };
+
+      document.addEventListener('click', async (e) => {
+        const cp = e.target.closest('[data-copy]');
+        if (cp && cp.dataset.copy) {
+          try {
+            await navigator.clipboard.writeText(cp.dataset.copy);
+            const orig = cp.textContent;
+            cp.textContent = 'Copied!';
+            setTimeout(() => { cp.textContent = orig; }, 1200);
+          } catch (_) {}
+          return;
+        }
+        const app = e.target.closest('[data-approve]');
+        const rej = e.target.closest('[data-reject]');
+        if (app || rej) {
+          const order_id = (app || rej).dataset.approve || (app || rej).dataset.reject;
+          const action = app ? 'approve' : 'reject';
+          await api('/api/super/orders/review', 'POST', { order_id, action }, superKey);
+          await loadSuper();
+          return;
+        }
+        const top = e.target.closest('[data-topup]');
+        if (top) {
+          await api('/api/super/credits', 'POST', {
+            operator_id: top.dataset.topup,
+            delta: Number(top.dataset.delta),
+          }, superKey);
+          await loadSuper();
+        }
+      });
+
+      if (opKey) loadOperator().catch(() => {});
+      else if (superKey) loadSuper().catch(() => {});
+    })();
+  </script>
+</body>
+</html>

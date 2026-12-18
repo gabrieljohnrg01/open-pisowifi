@@ -8,6 +8,7 @@
 . /usr/lib/openwifi/shaping.sh
 . /usr/lib/openwifi/watchdog.sh
 . /usr/lib/openwifi/vlan.sh
+. /usr/lib/openwifi/license.sh
 
 store_init
 
@@ -44,6 +45,10 @@ fi
 
 require_admin() {
     [ "$ROLE" = "admin" ] || json_reply "403 Forbidden" '{"error":"Admin access required"}'
+}
+
+require_license() {
+    license_is_valid || json_reply "402 Payment Required" '{"error":"License required — activate this device in License Settings (1 credit / year) to make changes"}'
 }
 
 ACTION="$(qparam action)"
@@ -111,11 +116,14 @@ case "$ACTION" in
     _pc_bool="true"; [ "$COIN_POWERCUT" = "0" ] && _pc_bool="false"
     _ah_bool="true"; [ "$COIN_RELAY_ACTIVE_HIGH" = "0" ] && _ah_bool="false"
 
-    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    _lic_json="$(license_status_json)"
+
+    json_reply "200 OK" "{\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"license\":${_lic_json},\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)
     require_admin
+    require_license
     _mac="$(echo "$BODY" | jsonfilter -e '@.mac' 2>/dev/null | tr 'A-F' 'a-f' | tr -cd '0-9a-f:')"
     _ip="$(echo "$BODY" | jsonfilter -e '@.ip' 2>/dev/null | tr -cd '0-9.')"
     _min="$(echo "$BODY" | jsonfilter -e '@.minutes' 2>/dev/null | tr -cd '0-9')"
@@ -135,6 +143,7 @@ case "$ACTION" in
 
   kick)
     require_admin
+    require_license
     _mac="$(echo "$BODY" | jsonfilter -e '@.mac' 2>/dev/null | tr 'A-F' 'a-f' | tr -cd '0-9a-f:')"
     [ ${#_mac} -eq 17 ] || json_reply "400 Bad Request" '{"error":"Valid mac required"}'
     _sf="$(session_file "$_mac")"
@@ -151,6 +160,7 @@ case "$ACTION" in
     ;;
 
   voucher-create)
+    require_license
     _min="$(echo "$BODY" | jsonfilter -e '@.minutes' 2>/dev/null | tr -cd '0-9')"
     _pesos="$(echo "$BODY" | jsonfilter -e '@.pesos' 2>/dev/null | tr -cd '0-9')"
     _down="$(echo "$BODY" | jsonfilter -e '@.down_kbps' 2>/dev/null | tr -cd '0-9')"
@@ -163,12 +173,14 @@ case "$ACTION" in
     ;;
 
   voucher-delete)
+    require_license
     _code="$(echo "$BODY" | jsonfilter -e '@.code' 2>/dev/null | tr 'a-z' 'A-Z' | tr -cd 'A-Z0-9-')"
     rm -f "${VOUCHERS_DIR}/${_code}.vch"
     json_reply "200 OK" '{"ok":true}'
     ;;
 
   rates-save)
+    require_license
     # Validate rates array via jsonfilter and rebuild config.json atomically
     _rates_json="$(echo "$BODY" | jsonfilter -e '@.rates' 2>/dev/null)"
     [ -n "$_rates_json" ] || json_reply "400 Bad Request" '{"error":"Valid rates array required"}'
@@ -194,6 +206,7 @@ case "$ACTION" in
 
   toggle-antitether)
     require_admin
+    require_license
     _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
     [ "$_en" = "true" ] || _en="false"
     sed -i "s/\"anti_tether\": *[a-z]*/\"anti_tether\": ${_en}/" "$CONFIG_FILE"
@@ -203,6 +216,7 @@ case "$ACTION" in
 
   toggle-antivpn)
     require_admin
+    require_license
     _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
     [ "$_en" = "true" ] || _en="false"
     if grep -q '"anti_vpn"' "$CONFIG_FILE"; then
@@ -216,6 +230,7 @@ case "$ACTION" in
 
   toggle-shield)
     require_admin
+    require_license
     _en="$(echo "$BODY" | jsonfilter -e '@.enabled' 2>/dev/null)"
     [ "$_en" = "true" ] || _en="false"
     sed -i "s/\"adult_shield\": *[a-z]*/\"adult_shield\": ${_en}/" "$CONFIG_FILE"
@@ -225,6 +240,7 @@ case "$ACTION" in
 
   account-save|password-save)
     require_admin
+    require_license
     _target="$(echo "$BODY" | jsonfilter -e '@.target' 2>/dev/null)"
     _newuser="$(echo "$BODY" | jsonfilter -e '@.username' 2>/dev/null | tr -cd 'A-Za-z0-9_.-')"
     _newpw="$(echo "$BODY" | jsonfilter -e '@.new_password' 2>/dev/null | tr -cd 'A-Za-z0-9_@.!#$%^&*-')"
@@ -255,6 +271,7 @@ case "$ACTION" in
 
   gpio-save)
     require_admin
+    require_license
     _chip="$(echo "$BODY" | jsonfilter -e '@.chip' 2>/dev/null | tr -cd 'A-Za-z0-9_-')"
     _pulse="$(echo "$BODY" | jsonfilter -e '@.pulse_pin' 2>/dev/null | tr -cd '0-9')"
     _relay="$(echo "$BODY" | jsonfilter -e '@.relay_pin' 2>/dev/null | tr -cd '0-9')"
@@ -278,6 +295,7 @@ EOF
 
   vlan-add)
     require_admin
+    require_license
     _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
     vlan_add "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to add VLAN"}'
     json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
@@ -285,9 +303,55 @@ EOF
 
   vlan-remove)
     require_admin
+    require_license
     _vid="$(echo "$BODY" | jsonfilter -e '@.vlan_id' 2>/dev/null | tr -cd '0-9')"
     vlan_remove "$_vid" >/dev/null 2>&1 || json_reply "400 Bad Request" '{"error":"Failed to remove VLAN"}'
     json_reply "200 OK" "{\"ok\":true,\"vlan_id\":${_vid}}"
+    ;;
+
+  license-activate)
+    require_admin
+    _apikey="$(echo "$BODY" | jsonfilter -e '@.api_key' 2>/dev/null | tr -cd 'A-Za-z0-9_-')"
+    _label="$(echo "$BODY" | jsonfilter -e '@.device_label' 2>/dev/null | tr -cd 'A-Za-z0-9 ._-')"
+    _renew="$(echo "$BODY" | jsonfilter -e '@.renew' 2>/dev/null)"
+    [ "$_renew" = "true" ] || _renew="false"
+    [ -n "$_apikey" ] || json_reply "400 Bad Request" '{"error":"Operator API key required"}'
+    _hwid="$(license_hw_id)"
+    _plat="orangepi"
+    [ -f /etc/openwifi/platform ] && _plat="$(tr -cd 'a-z0-9-' < /etc/openwifi/platform)"
+    _api_url="$(license_api_url)"
+    _req_json="{\"api_key\":\"${_apikey}\",\"hw_id\":\"${_hwid}\",\"device_label\":\"${_label}\",\"platform\":\"${_plat}\",\"renew\":${_renew}}"
+    _resp="$(curl -sS --max-time 12 -H 'Content-Type: application/json' -d "$_req_json" "${_api_url}/api/v1/activate" 2>/dev/null)"
+    [ -n "$_resp" ] || json_reply "503 Service Unavailable" '{"error":"Unable to reach license server (check WAN internet or use Offline Token)"}'
+    _ok="$(printf '%s' "$_resp" | jsonfilter -e '@.ok' 2>/dev/null)"
+    if [ "$_ok" != "true" ]; then
+        _err="$(printf '%s' "$_resp" | jsonfilter -e '@.error' 2>/dev/null | tr -cd 'A-Za-z0-9 .,:;()/_+-')"
+        json_reply "402 Payment Required" "{\"error\":\"${_err:-Activation rejected by license server}\"}"
+    fi
+    _off_tok="$(printf '%s' "$_resp" | jsonfilter -e '@.offline_token' 2>/dev/null)"
+    if ! license_install_offline_token "$_off_tok"; then
+        json_reply "400 Bad Request" '{"error":"License signature verification failed"}'
+    fi
+    _left="$(printf '%s' "$_resp" | jsonfilter -e '@.credits_left' 2>/dev/null | tr -cd '0-9')"
+    _lic_json="$(license_status_json)"
+    json_reply "200 OK" "{\"ok\":true,\"credits_left\":${_left:-0},\"license\":${_lic_json}}"
+    ;;
+
+  license-install-offline)
+    require_admin
+    _tok="$(echo "$BODY" | jsonfilter -e '@.token' 2>/dev/null)"
+    [ -n "$_tok" ] || json_reply "400 Bad Request" '{"error":"Offline license token required"}'
+    license_install_offline_token "$_tok"
+    _rc=$?
+    case "$_rc" in
+      0)
+        _lic_json="$(license_status_json)"
+        json_reply "200 OK" "{\"ok\":true,\"license\":${_lic_json}}"
+        ;;
+      4) json_reply "400 Bad Request" '{"error":"License Hardware ID does not match this device"}' ;;
+      5) json_reply "400 Bad Request" '{"error":"License token is already expired"}' ;;
+      *) json_reply "400 Bad Request" '{"error":"Invalid or tampered license signature"}' ;;
+    esac
     ;;
 
   check-update)

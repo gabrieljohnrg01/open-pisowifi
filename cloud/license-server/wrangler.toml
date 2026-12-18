@@ -1,0 +1,15 @@
+name = "open-pisowifi-license"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ISSUER = "OpenPisoWiFi"
+LICENSE_DAYS = "365"
+
+# Create your D1 database once with:
+#   npx wrangler d1 create open-pisowifi-licenses
+# Then replace database_id below with the ID printed by Wrangler.
+[[d1_databases]]
+binding = "DB"
+database_name = "open-pisowifi-licenses"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

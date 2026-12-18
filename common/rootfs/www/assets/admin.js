@@ -62,6 +62,43 @@
       document.querySelectorAll('[data-admin-only]').forEach((el) => {
         el.classList.toggle('hidden', !isAdmin);
       });
+      const lic = d.license || { active: true, expired: false, hw_id: 'OPW-0000-0000-0000', operator: '', expires_at: 0, days_left: 0 };
+      const isLicensed = !!lic.active;
+      if ($('licenseBanner')) {
+        $('licenseBanner').classList.toggle('hidden', isLicensed);
+        if (!isLicensed) {
+          $('licenseBannerTitle').textContent = lic.expired
+            ? 'Read-Only Mode — Yearly License Expired'
+            : 'Read-Only Mode — Device License Required';
+          $('licenseBannerSub').textContent = isAdmin
+            ? 'Activate or renew with 1 Operator Credit (1-year subscription) below to unlock editing & controls.'
+            : 'Ask your Admin to activate or renew this device license (1 credit / year) to unlock controls.';
+        }
+      }
+      if ($('licBadge')) {
+        $('licBadge').className = isLicensed ? 'badge badge-on' : 'badge badge-off';
+        $('licBadge').textContent = isLicensed ? `Active (${lic.days_left}d left)` : (lic.expired ? 'Expired' : 'Unlicensed');
+      }
+      if ($('btnCopyHwid')) {
+        $('btnCopyHwid').textContent = lic.hw_id || 'OPW-0000-0000-0000';
+        $('btnCopyHwid').dataset.copy = lic.hw_id || '';
+      }
+      if ($('licExpiryText')) {
+        if (isLicensed && lic.expires_at) {
+          const dt = new Date(lic.expires_at * 1000).toISOString().slice(0, 10);
+          $('licExpiryText').textContent = `Licensed to ${lic.operator || 'Operator'} • Expires ${dt} (${lic.days_left} days left)`;
+        } else if (lic.expired && lic.expires_at) {
+          const dt = new Date(lic.expires_at * 1000).toISOString().slice(0, 10);
+          $('licExpiryText').textContent = `Expired on ${dt} — renew with 1 credit (+365 days)`;
+        } else {
+          $('licExpiryText').textContent = 'Not activated — Read-Only Mode active';
+        }
+      }
+      if ($('btnActivateOnline')) {
+        $('btnActivateOnline').textContent = isLicensed ? 'Renew +1 Year (1 Credit)' : 'Activate (1 Credit / 1 Yr)';
+        $('btnActivateOnline').dataset.renew = isLicensed ? '1' : '0';
+      }
+
       // Show Orange Pi GPIO & Check-for-Updates cards only on Orange Pi; show .bin flasher on routers
       const isOrangePi = (d.platform || 'orangepi') === 'orangepi';
       if ($('gpioCard')) $('gpioCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
@@ -128,6 +165,16 @@
           vb.appendChild(tr);
         });
       }
+
+      // Enforce Read-Only UI state across all dashboard controls except License Card, Check-Updates, and Copy chips
+      document.querySelectorAll('#dash button, #dash input, #dash select').forEach((el) => {
+        if (el.closest('#licenseCard') || el.id === 'btnCheckUpdate' || el.dataset.copy) return;
+        el.disabled = !isLicensed;
+      });
+      document.querySelectorAll('#dash .card').forEach((c) => {
+        if (c.id === 'licenseCard' || c.id === 'updateCard') return;
+        c.classList.toggle('readonly-dim', !isLicensed);
+      });
 
       if (!pollTimer) pollTimer = setInterval(loadDashboard, 5000);
     } catch (e) {
@@ -301,6 +348,56 @@
     });
     loadDashboard();
   });
+
+  if ($('btnActivateOnline')) {
+    $('btnActivateOnline').addEventListener('click', async () => {
+      const btn = $('btnActivateOnline');
+      const msg = $('licMsg');
+      const apiKey = $('licApiKey').value.trim();
+      const deviceLabel = $('licLabel').value.trim();
+      const renew = btn.dataset.renew === '1';
+      if (!apiKey) { msg.className = 'msg err'; msg.textContent = 'Enter your Operator API Key (opk_...) first.'; return; }
+      btn.disabled = true;
+      msg.className = 'msg';
+      msg.textContent = renew ? 'Renewing yearly license (1 credit)...' : 'Activating yearly license (1 credit)...';
+      try {
+        const res = await adminApi('license-activate', 'POST', { api_key: apiKey, device_label: deviceLabel, renew });
+        $('licApiKey').value = '';
+        msg.className = 'msg';
+        msg.textContent = `License active! Credits remaining: ${res.credits_left ?? '-'}.`;
+        loadDashboard();
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message || 'Activation failed';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if ($('btnActivateOffline')) {
+    $('btnActivateOffline').addEventListener('click', async () => {
+      const btn = $('btnActivateOffline');
+      const msg = $('licMsg');
+      const tok = $('licOfflineToken').value.trim();
+      if (!tok) { msg.className = 'msg err'; msg.textContent = 'Paste an OPW1.... offline license token first.'; return; }
+      btn.disabled = true;
+      msg.className = 'msg';
+      msg.textContent = 'Verifying Ed25519 signature...';
+      try {
+        await adminApi('license-install-offline', 'POST', { token: tok });
+        $('licOfflineToken').value = '';
+        msg.className = 'msg';
+        msg.textContent = 'Offline yearly license verified and installed!';
+        loadDashboard();
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message || 'Invalid offline token';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 
   if ($('btnCheckUpdate')) {
     $('btnCheckUpdate').addEventListener('click', async () => {

@@ -947,3 +947,67 @@ html, body {
   0% { background-position: 0% 50%; }
   100% { background-position: 200% 50%; }
 }
+
+/* License Read-Only Banner & Activation Card */
+.lic-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+.lic-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.86rem;
+  color: #fde68a;
+}
+.lic-banner-text strong { font-size: 0.94rem; color: #fef3c7; }
+.lic-hwid-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.lic-hwid-label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+.lic-expiry { font-size: 0.82rem; color: #cbd5e1; margin-left: auto; }
+.lic-offline-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.lic-offline-box summary { cursor: pointer; font-weight: 600; color: #cbd5e1; }
+.lic-token-input {
+  flex: 1;
+  min-width: 200px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+}
+.readonly-dim button:disabled,
+.readonly-dim input:disabled,
+.readonly-dim select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (max-width: 640px) {
+  .lic-banner { flex-direction: column; align-items: stretch; }
+  .lic-expiry { margin-left: 0; }
+}

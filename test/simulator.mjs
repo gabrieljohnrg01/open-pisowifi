@@ -37,6 +37,16 @@ const state = {
   ]),
   sales: [], // { ts, mac, source, pesos, minutes }
   slot: { mac: '', pesos: 0, expiresAt: 0 },
+  simOperatorCredits: 5,
+  license: {
+    active: process.env.SIM_LICENSED === '1',
+    expired: false,
+    plan: 'yearly',
+    hw_id: 'OPW-SIM0-1234-ABCD',
+    operator: process.env.SIM_LICENSED === '1' ? 'Demo Operator' : '',
+    issued_at: process.env.SIM_LICENSED === '1' ? Math.floor(Date.now() / 1000) : 0,
+    expires_at: process.env.SIM_LICENSED === '1' ? Math.floor(Date.now() / 1000) + 365 * 86400 : 0,
+  },
 };
 
 const DEMO_MAC = 'aa:bb:cc:11:22:33';
@@ -243,6 +253,20 @@ const server = http.createServer(async (req, res) => {
       if (role !== 'admin') { sendJson(res, 403, { error: 'Admin access required' }); return false; }
       return true;
     };
+    const licView = () => {
+      const now = nowSec();
+      const active = Boolean(state.license.active && state.license.expires_at > now);
+      const expired = Boolean(state.license.expires_at > 0 && state.license.expires_at <= now);
+      const days_left = active ? Math.ceil((state.license.expires_at - now) / 86400) : 0;
+      return { ...state.license, active, expired, days_left };
+    };
+    const needLicense = () => {
+      if (!licView().active) {
+        sendJson(res, 402, { error: 'License required — activate this device in License Settings (1 credit / year) to make changes' });
+        return false;
+      }
+      return true;
+    };
 
     if (action === 'overview' || !action) {
       const now = nowSec();
@@ -254,6 +278,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         platform: 'orangepi',
         version: 'dev',
+        license: licView(),
         role,
         username,
         accounts: { admin_username: state.admin_username, operator_username: state.operator_username },
@@ -268,32 +293,76 @@ const server = http.createServer(async (req, res) => {
         rates: state.rates,
       });
     }
-    if (action === 'grant') {
+    if (action === 'license-activate') {
       if (!needAdmin()) return;
+      if (String(body.api_key || '').trim() !== 'opk_demo') {
+        return sendJson(res, 402, { error: 'Simulator: use demo key opk_demo to test activation' });
+      }
+      if (state.simOperatorCredits < 1) {
+        return sendJson(res, 402, { error: 'Insufficient credits' });
+      }
+      const now = nowSec();
+      const cur = licView();
+      if (cur.active && !body.renew) {
+        return sendJson(res, 200, { ok: true, credits_left: state.simOperatorCredits, license: cur });
+      }
+      state.simOperatorCredits -= 1;
+      const base = cur.active ? state.license.expires_at : now;
+      state.license = {
+        ...state.license,
+        active: true,
+        expired: false,
+        operator: 'Demo Operator',
+        issued_at: now,
+        expires_at: base + 365 * 86400,
+      };
+      return sendJson(res, 200, { ok: true, credits_left: state.simOperatorCredits, license: licView() });
+    }
+    if (action === 'license-install-offline') {
+      if (!needAdmin()) return;
+      if (!String(body.token || '').trim().startsWith('OPW1.')) {
+        return sendJson(res, 400, { error: 'Invalid offline token format (expected OPW1....)' });
+      }
+      const now = nowSec();
+      state.license = {
+        ...state.license,
+        active: true,
+        expired: false,
+        operator: 'Offline Operator',
+        issued_at: now,
+        expires_at: now + 365 * 86400,
+      };
+      return sendJson(res, 200, { ok: true, license: licView() });
+    }
+    if (action === 'grant') {
+      if (!needAdmin() || !needLicense()) return;
       grantTime(body.mac || DEMO_MAC, body.ip || DEMO_IP, Number(body.minutes || 60), 10240, 5120);
       return sendJson(res, 200, { ok: true });
     }
     if (action === 'kick') {
-      if (!needAdmin()) return;
+      if (!needAdmin() || !needLicense()) return;
       state.sessions.delete(body.mac);
       return sendJson(res, 200, { ok: true });
     }
     if (action === 'voucher-create') {
+      if (!needLicense()) return;
       const code = 'WIFI-' + Math.random().toString(16).slice(2, 8).toUpperCase();
       state.vouchers.set(code, { code, minutes: Number(body.minutes || 60), pesos: Number(body.pesos || 5), down_kbps: 10240, up_kbps: 5120 });
       return sendJson(res, 200, { ok: true, code });
     }
     if (action === 'voucher-delete') {
+      if (!needLicense()) return;
       state.vouchers.delete(body.code);
       return sendJson(res, 200, { ok: true });
     }
     if (action === 'rates-save') {
+      if (!needLicense()) return;
       if (!Array.isArray(body.rates)) return sendJson(res, 400, { error: 'rates array required' });
       state.rates = body.rates;
       return sendJson(res, 200, { ok: true });
     }
     if (action === 'account-save' || action === 'password-save') {
-      if (!needAdmin()) return;
+      if (!needAdmin() || !needLicense()) return;
       const u = String(body.username || '').trim();
       const pw = String(body.new_password || '').trim();
       if (u && u.length < 3) return sendJson(res, 400, { error: 'Username must be at least 3 characters' });
@@ -308,7 +377,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, target: body.target });
     }
     if (action === 'gpio-save') {
-      if (!needAdmin()) return;
+      if (!needAdmin() || !needLicense()) return;
       const pPin = Number(body.pulse_pin);
       const rPin = Number(body.relay_pin);
       if (Number.isNaN(pPin) || Number.isNaN(rPin) || pPin === rPin) {
@@ -324,17 +393,17 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
     if (action === 'toggle-antitether') {
-      if (!needAdmin()) return;
+      if (!needAdmin() || !needLicense()) return;
       state.anti_tether = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, anti_tether: state.anti_tether });
     }
     if (action === 'toggle-antivpn') {
-      if (!needAdmin()) return;
+      if (!needAdmin() || !needLicense()) return;
       state.anti_vpn = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, anti_vpn: state.anti_vpn });
     }
     if (action === 'toggle-shield') {
-      if (!needAdmin()) return;
+      if (!needAdmin() || !needLicense()) return;
       state.adult_shield = Boolean(body.enabled);
       return sendJson(res, 200, { ok: true, adult_shield: state.adult_shield });
     }

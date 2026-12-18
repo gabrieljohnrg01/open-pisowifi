@@ -4,6 +4,7 @@
 # before spawning a detached `sysupgrade` so the HTTP reply completes cleanly.
 
 . /usr/lib/openwifi/store.sh
+. /usr/lib/openwifi/license.sh
 
 json_reply() {
     printf "Status: %s\r\n" "${1:-200 OK}"
@@ -20,6 +21,7 @@ PROVIDED="${AUTH_HDR#Bearer }"
 if [ -z "$ADMIN_PASS" ] || [ "$PROVIDED" != "${ADMIN_USER}:${ADMIN_PASS}" ]; then
     json_reply "401 Unauthorized" '{"error":"Admin authentication required"}'
 fi
+license_is_valid || json_reply "402 Payment Required" '{"error":"License required — activate this device in License Settings to flash firmware"}'
 
 [ "$REQUEST_METHOD" = "POST" ] || json_reply "405 Method Not Allowed" '{"error":"POST required"}'
 [ "${CONTENT_LENGTH:-0}" -gt 1048576 ] || json_reply "400 Bad Request" '{"error":"Firmware file too small"}'
