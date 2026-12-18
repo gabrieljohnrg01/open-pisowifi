@@ -86,3 +86,10 @@ executable permissions, configure the web server to route the four API
 paths to it, and confirm that the selected library, configuration, data,
 and runtime paths exist and are writable. Nothing has been deployed to
 the router.
+
+
+## Brazilian RP2725 reference comparison
+
+A second HG6245D/RP2725 container was inspected and compared with KiTifi v0.57. Both images share an identical `filestruct_full.bin` and embedded FDT, but their rootfs and app payloads differ. The Brazilian app includes printable profile markers for both `PH_PLDT` and `PH_CONVERGE`; the KiTifi v0.57 app scan contains `PH_PLDT` but not `PH_CONVERGE`, and contains KiTifi-specific package markers. The Brazilian header does not contain the `KTFSIG1` marker seen in v0.57; this is not a signature-verification result.
+
+See [firmware-reference/BRAZIL-vs-KITIFI-v0.57.md](firmware-reference/BRAZIL-vs-KITIFI-v0.57.md). Use [tools/inspect_rp2725_container.py](tools/inspect_rp2725_container.py) for read-only extraction and comparison metadata. Neither image has been proven interchangeable, and no flashable image is produced.
