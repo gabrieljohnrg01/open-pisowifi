@@ -1,48 +1,43 @@
-# OpenPisoWiFi — FiberHome HG6245D (RP2725)
+# OpenPisoWiFi — FiberHome HG6245D / RP2725 (Brazilian firmware)
 
-**Status: platform-port scaffold / not flashable**
+**Selected base: the Brazilian HG6245D firmware uploaded for this project.** This target does not use a KiTifi runtime, OpenWrt ImageBuilder, UCI, procd, or the Ruijie router image.
 
-This target is intentionally separate from the existing Ruijie RG-EW1200G PRO edition. It reuses the shared OpenPisoWiFi portal, admin UI, session/voucher model and ESP8266 coinbox protocol where their dependencies can be supported.
+## Goal
 
-## Hardware and firmware facts established so far
+Run OpenPisoWiFi as an additive application layer on the existing Brazilian FiberHome system. Preserve vendor GPON/OMCI, Ethernet, switch, VLAN, Wi-Fi, DHCP and management services. Do not replace the bootloader, kernel, vendor root filesystem or application partition as a first approach.
 
-- Device: FiberHome HG6245D, RP2725 base.
-- SoC/userspace architecture: ARMv7 Cortex-A7.
-- Native Linux kernel: 4.1.45.
-- Reported RAM: approximately 208 MiB.
-- Base networking is FiberHome/Broadcom SDK, not a normal OpenWrt installation.
-- FiberHome startup creates GPON/VEIP/WAN interfaces and initializes vendor bridge/network components.
-- Native rootfs contains `iptables`, `ebtables`, `tc` and BusyBox.
-- The extracted native BusyBox is approximately 1.55 MB. A strings scan did not find an `httpd` applet marker; this is suggestive, not conclusive.
-- KiTifi carries a separate OpenWrt-derived runtime with `uhttpd`, but this target must not depend on KiTifi's encrypted application payload, license state or boot process.
+## Brazilian firmware identity
 
-## Porting rules
+- Source image: `hg_RP2725.bin`
+- Size: 39,121,687 bytes
+- SHA-256: `5ac7d87efafca23605c2a1aaa1f2875300edb7546f57055e85afeff740e49428`
+- Platform identifiers: `SIPRP2725` / `RP2725`
+- Device class: `HG6245D` is present in the app configuration.
+- Hardware description: Broadcom BCM96846 / ARM Cortex-A7.
+- Payload sections: `rootfs.ubifs`, `filestruct_full.bin`, `app.ubifs`.
 
-1. Do not replace or rewrite FiberHome GPON, OMCI, Ethernet, switch, VLAN or Wi-Fi initialization.
-2. Do not overwrite FiberHome's native web-management service or assume its HTTP server supports CGI.
-3. Keep OpenPisoWiFi data under a dedicated persistent directory after its writable mount and capacity have been verified. Do not assume `/etc`, `/fhconf` or `/osgi` is suitable until checked on the running device.
-4. Use a separate service lifecycle compatible with the native init system; do not depend on OpenWrt `procd` or UCI.
-5. Keep firewall rules in dedicated chains and install/remove only those chains. Do not flush vendor firewall tables or change the router's default LAN/WAN topology.
-6. Keep bandwidth shaping disabled until the kernel qdisc/classifier support and Broadcom packet-acceleration path are verified on the actual device.
-7. Do not produce or flash a firmware image until the full partition layout, image format, integrity/signature requirements and a recovery path are established.
+See [Brazilian firmware baseline](firmware-reference/BRAZILIAN-FIRMWARE-BASELINE.md).
 
-## Current implementation scope
+## Native application layer in this branch
 
-- `platform/`: target-specific capability and platform adapters (to be implemented).
-- `diagnostics/collect.sh`: read-only runtime inventory for a future authorized shell session.
-- `rootfs/etc/openwifi/platform`: platform identifier.
+- `rootfs/usr/lib/openwifi/fiberhome-platform.sh`: platform, storage, interface and capability helpers.
+- `rootfs/usr/lib/openwifi/native-store.sh`: POSIX file-backed session, coin-slot and sales storage.
+- `rootfs/usr/sbin/openwifi-native-agent`: low-footprint agent for session expiry, WAN status and coinbox heartbeat.
+- `rootfs/etc/init.d/openwifi-native`: optional init entry point, disabled unless an explicit root-owned config enables it.
+- `rootfs/etc/openwifi/fiberhome.conf.example`: safe disabled-by-default configuration template.
+- `tools/compatibility-audit.sh`: read-only runtime audit for a future authorized shell session.
+- `test/fiberhome-native-smoke.sh`: host-side POSIX shell test.
 
-## Not yet established
+The agent does **not** change firewall rules, DHCP, bridges, VLANs, Wi-Fi, routing, GPON or the vendor web server. The init script is not linked into the vendor boot sequence.
 
-- Native web server executable and whether it supports CGI or configurable document roots.
-- A supported, authorized way to install/run additional files on the stock system.
-- Actual live LAN bridge, client-facing interfaces, routed WAN interface and packet path.
-- Whether native iptables/ebtables rules can reliably intercept clients without conflicting with Broadcom acceleration.
-- Kernel support for HTB/TBF/IFB and usable ingress mirroring on the live kernel.
-- Writable persistent storage and available free space.
+## Current blockers
 
-## Development and deployment
+1. Extract the Brazilian `rootfs.ubifs` and `app.ubifs` into file trees to identify native startup files, web server binary/configuration, document root, CGI support and application paths.
+2. Verify a persistent writable location and free space on the running router. `/fhconf/data/openwifi` is only a candidate path, not yet confirmed.
+3. Implement portal/admin/coinbox HTTP endpoints against the real native web stack without replacing the vendor management interface.
+4. Identify the client-facing bridge/interface, WAN path and existing firewall policy. Only then can a dedicated, reversible firewall adapter be implemented.
+5. Establish the supported update/overlay method and recovery procedure before creating any firmware package.
 
-This directory is **not a firmware builder** and intentionally does not emit a BIN. The first milestone is a separately testable application runtime and platform adapter. Deployment remains blocked until a supported installation route and the live network layout are known.
+## Build/deployment status
 
-See [PORTING-NOTES.md](PORTING-NOTES.md) for the mapping from the existing OpenWrt edition.
+This is native application-layer source code, not a firmware image builder. The current files are testable on a host, but are not yet validated against the router's BusyBox/ash or native web server. No flashable BIN is produced. Do not flash extracted UBIFS sections.
