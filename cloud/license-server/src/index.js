@@ -545,8 +545,8 @@ export default {
       const durationSec = days * 86400;
 
       // Key already bound to another device
-      if (kRow.status !== 'unused' && kRow.hw_id && kRow.hw_id !== hwId) {
-        return json(req, env, { error: 'This license key is already activated on another device' }, 409);
+      if (kRow.status === 'active' && kRow.hw_id && kRow.hw_id !== hwId) {
+        return json(req, env, { error: 'This license key is bound to another device — unbind it in open-pisowifi.pages.dev/portal first to transfer' }, 409);
       }
 
       // Same device re-entering its key: return the current (possibly renewed) license
@@ -562,14 +562,27 @@ export default {
             offline_token: packOfflineToken(existingLic.license_payload, existingLic.license_sig),
           });
         }
-        return json(req, env, { error: 'This license key has expired \u2014 renew it on open-pisowifi.pages.dev/portal (Renew +1 Year) then enter it again' }, 402);
+        return json(req, env, { error: 'This license key has expired — renew it on open-pisowifi.pages.dev/portal (Renew +1 Year) then enter it again' }, 402);
       }
 
       try {
-        // Unused key, or a half-activated key left over from an earlier failed attempt on this same device
+        // Unused key, unbound transfer key (preserves remaining expires_at), or half-activated retry
+        const isTransfer = kRow.status === 'unbound';
+        if (isTransfer && Number(kRow.expires_at || 0) <= now) {
+          return json(req, env, { error: 'This unbound license key has expired — renew it on open-pisowifi.pages.dev/portal first' }, 402);
+        }
+
         const existingDev = await env.DB.prepare('SELECT * FROM licenses WHERE hw_id = ?').bind(hwId).first();
-        const baseStart = (existingDev && existingDev.expires_at > now) ? existingDev.expires_at : now;
-        const expiresAt = baseStart + durationSec;
+        let expiresAt;
+        if (isTransfer) {
+          // Preserve remaining time from the transferred key (no free time reset)
+          const remaining = Number(kRow.expires_at) - now;
+          const baseStart = (existingDev && existingDev.expires_at > now) ? existingDev.expires_at : now;
+          expiresAt = baseStart + remaining;
+        } else {
+          const baseStart = (existingDev && existingDev.expires_at > now) ? existingDev.expires_at : now;
+          expiresAt = baseStart + durationSec;
+        }
 
         const payload = buildLicensePayload({
           hwId,
@@ -583,10 +596,10 @@ export default {
 
         const claim = await env.DB.prepare(
           `UPDATE license_keys SET status = 'active', hw_id = ?, activated_at = ?, expires_at = ?
-           WHERE key_code = ? AND (status = 'unused' OR (status = 'active' AND hw_id = ? AND expires_at = 0))`
+           WHERE key_code = ? AND (status IN ('unused', 'unbound') OR (status = 'active' AND hw_id = ? AND expires_at = 0))`
         ).bind(hwId, now, expiresAt, keyCode, hwId).run();
         if (!claim.meta || claim.meta.changes < 1) {
-          return json(req, env, { error: 'This license key has already been used' }, 409);
+          return json(req, env, { error: 'This license key is already bound to another device' }, 409);
         }
 
         try {
@@ -605,15 +618,17 @@ export default {
                updated_at = excluded.updated_at`
           ).bind(hwId, op.id, keyCode, plat, now, expiresAt, payload, sig, now).run();
         } catch (dbErr) {
-          // Roll the key back so it can be retried
           await env.DB.prepare(
-            "UPDATE license_keys SET status = 'unused', hw_id = '', activated_at = 0, expires_at = 0 WHERE key_code = ?"
+            isTransfer
+              ? "UPDATE license_keys SET status = 'unbound', hw_id = '' WHERE key_code = ?"
+              : "UPDATE license_keys SET status = 'unused', hw_id = '', activated_at = 0, expires_at = 0 WHERE key_code = ?"
           ).bind(keyCode).run();
           throw dbErr;
         }
 
         return json(req, env, {
           ok: true,
+          transferred: isTransfer,
           hw_id: hwId,
           operator_name: op.name,
           expires_at: expiresAt,
@@ -740,6 +755,23 @@ export default {
           'INSERT INTO credit_orders (id, operator_id, credits, amount_php, payment_method, reference_no, note, status, created_at, renew_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).bind(id, op.id, qty, amountPhp, method, refNo, note, 'pending', now, renewKey).run();
         return json(req, env, { ok: true, order: { id, credits: qty, amount_php: amountPhp, payment_method: method, reference_no: refNo, status: 'pending', renew_key: renewKey } }, 201);
+      }
+
+      if (p === '/api/operator/keys/unbind' && req.method === 'POST') {
+        const body = await readJson(req);
+        const keyCode = String(body.key_code || '').trim();
+        if (!keyCode) return json(req, env, { error: 'key_code is required' }, 400);
+        const kRow = await env.DB.prepare(
+          'SELECT * FROM license_keys WHERE key_code = ? AND operator_id = ?'
+        ).bind(keyCode, op.id).first();
+        if (!kRow) return json(req, env, { error: 'License key not found in your account' }, 404);
+        if (!kRow.hw_id) return json(req, env, { error: 'This key is not currently bound to any device' }, 400);
+        const oldHwId = kRow.hw_id;
+        await env.DB.batch([
+          env.DB.prepare("UPDATE license_keys SET status = 'unbound', hw_id = '' WHERE key_code = ? AND operator_id = ?").bind(keyCode, op.id),
+          env.DB.prepare('DELETE FROM licenses WHERE hw_id = ? AND operator_id = ?').bind(oldHwId, op.id),
+        ]);
+        return json(req, env, { ok: true, key_code: keyCode, unbound_from: oldHwId, expires_at: kRow.expires_at });
       }
 
       if (p === '/api/operator/activate' && req.method === 'POST') {

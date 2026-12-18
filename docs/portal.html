@@ -396,10 +396,11 @@
         $('keysBody').innerHTML = keys.length
           ? keys.map((k) => {
               const isUnused = k.status === 'unused';
+              const isUnbound = k.status === 'unbound';
               const isAlive = !isUnused && k.expires_at > now;
               const days = isAlive ? Math.ceil((k.expires_at - now) / 86400) : 0;
-              const bCls = isUnused ? 'b-ok' : (isAlive ? 'b-pend' : 'b-bad');
-              const bTxt = isUnused ? 'Unused' : (isAlive ? `Active (${days}d)` : 'Expired');
+              const bCls = isUnused ? 'b-ok' : (isUnbound && isAlive ? 'b-ok' : (isAlive ? 'b-pend' : 'b-bad'));
+              const bTxt = isUnused ? 'Unused' : (isUnbound ? (isAlive ? `Unbound (${days}d)` : 'Unbound (Expired)') : (isAlive ? `Active (${days}d)` : 'Expired'));
               return `<tr>
                 <td><code>${k.key_code}</code></td>
                 <td><span class="badge ${bCls}">${bTxt}</span></td>
@@ -407,6 +408,7 @@
                 <td>${k.expires_at ? fmtDate(k.expires_at) : '-'}</td>
                 <td style="display:flex;gap:6px;">
                   <button class="btn btn-ghost btn-sm" data-copy="${k.key_code}">Copy Key</button>
+                  ${k.hw_id ? `<button class="btn btn-red btn-sm" data-unbind-key="${k.key_code}" data-unbind-hw="${k.hw_id}">Unbind</button>` : ''}
                   ${k.hw_id ? `<button class="btn btn-green btn-sm" data-renew-key="${k.key_code}">Renew +1 Year</button>` : ''}
                 </td>
               </tr>`;
@@ -618,6 +620,22 @@
         const devBtn = e.target.closest('[data-dev-act]');
         if (devBtn) {
           await activateDevice(devBtn.dataset.devAct, devBtn.dataset.devRenew === '1');
+          return;
+        }
+        const unbindBtn = e.target.closest('[data-unbind-key]');
+        if (unbindBtn) {
+          const kc = unbindBtn.dataset.unbindKey;
+          const hw = unbindBtn.dataset.unbindHw;
+          if (!confirm(`Unbind ${kc} from ${hw}? You can then activate this key on another device with its remaining days.`)) return;
+          try {
+            await api('/api/operator/keys/unbind', 'POST', { key_code: kc });
+            $('devMsg').className = 'msg';
+            $('devMsg').textContent = `✓ Unbound ${kc} from ${hw}. Paste it into your new router's /admin to bind it there.`;
+            await loadOperator();
+          } catch (err) {
+            $('devMsg').className = 'msg err';
+            $('devMsg').textContent = err.message;
+          }
           return;
         }
         const renewBtn = e.target.closest('[data-renew-key]');
