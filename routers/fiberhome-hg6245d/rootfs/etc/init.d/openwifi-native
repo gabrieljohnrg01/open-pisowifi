@@ -9,7 +9,9 @@ case "${1:-}" in
     start)
         [ -r "$CONF" ] || { echo 'OpenPisoWiFi config not found; skipping' >&2; exit 0; }
         # This file is installed root-owned and is not a web-editable file.
+        set -a
         . "$CONF"
+        set +a
         [ "${OPENWIFI_ENABLE:-0}" = 1 ] || { echo 'OpenPisoWiFi disabled by config'; exit 0; }
         [ -x "$AGENT" ] || { echo 'OpenPisoWiFi agent missing' >&2; exit 1; }
         "$AGENT" start
