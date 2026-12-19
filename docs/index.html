@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OpenPisoWiFi — Free &amp; Open-Source Piso WiFi System</title>
-  <meta name="description" content="100% open-source, self-hosted Piso WiFi captive portal firmware built on OpenWrt 24.10 for Orange Pi and supported routers. No license fees.">
+  <title>OpenPisoWiFi — Modern Piso WiFi Hotspot Platform</title>
+  <meta name="description" content="Fast, reliable coin-operated Wi-Fi hotspot firmware for Orange Pi and supported routers. Instant captive portal popup, Anti-VPN, Anti-Tether, and simple PHP 100/year device licensing.">
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <style>
     :root {
-      --bg: #050a18;
-      --bg2: #0b132b;
-      --card: rgba(15, 23, 42, 0.72);
+      --bg: #040814;
+      --bg2: #0a1228;
+      --surface: rgba(15, 23, 42, 0.72);
+      --surface-strong: rgba(15, 23, 42, 0.92);
       --border: rgba(148, 163, 184, 0.16);
-      --text: #f1f5f9;
+      --border-hi: rgba(56, 189, 248, 0.42);
+      --text: #f8fafc;
       --muted: #94a3b8;
       --cyan: #38bdf8;
       --blue: #0ea5e9;
+      --indigo: #6366f1;
       --purple: #8b5cf6;
       --green: #10b981;
     }
@@ -25,31 +28,47 @@
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       color: var(--text);
-      background:
-        radial-gradient(900px 480px at 15% -10%, rgba(14, 165, 233, 0.22), transparent 60%),
-        radial-gradient(700px 420px at 85% 5%, rgba(139, 92, 246, 0.18), transparent 60%),
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 520px at 12% -8%, rgba(14, 165, 233, 0.24), transparent 60%),
+        radial-gradient(760px 460px at 88% 4%, rgba(139, 92, 246, 0.2), transparent 60%),
+        radial-gradient(640px 420px at 50% 60%, rgba(14, 165, 233, 0.08), transparent 70%),
         linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
       min-height: 100vh;
-      line-height: 1.55;
+      line-height: 1.58;
+      overflow-x: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 35%, transparent 100%);
+      z-index: 0;
     }
     a { color: inherit; text-decoration: none; }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    .wrap { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 0 22px; }
 
-    /* Nav */
+    /* Navigation */
     .nav {
       position: sticky;
       top: 0;
-      z-index: 20;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      background: rgba(5, 10, 24, 0.76);
+      z-index: 30;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(4, 8, 20, 0.78);
       border-bottom: 1px solid var(--border);
     }
     .nav-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 66px;
+      height: 68px;
       gap: 16px;
     }
     .brand {
@@ -57,13 +76,13 @@
       align-items: center;
       gap: 11px;
       font-weight: 800;
-      font-size: 1.18rem;
-      letter-spacing: -0.02em;
+      font-size: 1.2rem;
+      letter-spacing: -0.025em;
     }
     .brand img {
-      width: 36px;
-      height: 36px;
-      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+      width: 38px;
+      height: 38px;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.5));
     }
     .brand .accent {
       background: linear-gradient(90deg, var(--cyan), #818cf8);
@@ -74,12 +93,14 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 22px;
+      gap: 26px;
       font-size: 0.9rem;
       color: var(--muted);
       font-weight: 500;
     }
+    .nav-links a { transition: color 0.15s ease; }
     .nav-links a:hover { color: var(--text); }
+    .nav-cta { display: flex; align-items: center; gap: 10px; }
 
     /* Buttons */
     .btn {
@@ -87,33 +108,36 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 12px 20px;
+      padding: 12px 22px;
       border-radius: 12px;
       font-weight: 700;
       font-size: 0.94rem;
       border: 1px solid transparent;
       cursor: pointer;
-      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
     }
-    .btn:hover { transform: translateY(-1px); }
+    .btn:hover { transform: translateY(-2px); }
     .btn-primary {
       background: linear-gradient(135deg, #0ea5e9, #6366f1);
       color: #fff;
-      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.32);
+      box-shadow: 0 10px 28px rgba(14, 165, 233, 0.34);
     }
-    .btn-primary:hover { box-shadow: 0 12px 28px rgba(14, 165, 233, 0.45); }
+    .btn-primary:hover { box-shadow: 0 14px 34px rgba(14, 165, 233, 0.48); }
     .btn-ghost {
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.72);
       border-color: var(--border);
       color: var(--text);
     }
-    .btn-ghost:hover { border-color: rgba(56, 189, 248, 0.5); }
-    .btn-sm { padding: 9px 14px; font-size: 0.85rem; border-radius: 10px; }
+    .btn-ghost:hover { border-color: var(--border-hi); background: rgba(15, 23, 42, 0.95); }
+    .btn-sm { padding: 9px 15px; font-size: 0.85rem; border-radius: 10px; }
 
-    /* Hero */
-    .hero {
-      padding: 72px 0 56px;
-      text-align: center;
+    /* Hero Split */
+    .hero { padding: 64px 0 44px; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 40px;
+      align-items: center;
     }
     .pill {
       display: inline-flex;
@@ -124,23 +148,22 @@
       font-size: 0.8rem;
       font-weight: 600;
       color: var(--cyan);
-      background: rgba(56, 189, 248, 0.12);
+      background: rgba(56, 189, 248, 0.11);
       border: 1px solid rgba(56, 189, 248, 0.28);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .pill-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
       background: var(--green);
-      box-shadow: 0 0 8px var(--green);
+      box-shadow: 0 0 10px var(--green);
     }
     .hero h1 {
-      margin: 0 auto 16px;
-      max-width: 760px;
-      font-size: clamp(2.1rem, 5vw, 3.35rem);
-      line-height: 1.12;
-      letter-spacing: -0.03em;
+      margin: 0 0 16px;
+      font-size: clamp(2.15rem, 4.4vw, 3.35rem);
+      line-height: 1.1;
+      letter-spacing: -0.035em;
       font-weight: 850;
     }
     .hero h1 .grad {
@@ -149,63 +172,184 @@
       background-clip: text;
       color: transparent;
     }
-    .hero p {
-      margin: 0 auto 28px;
-      max-width: 620px;
+    .hero-sub {
+      margin: 0 0 26px;
       color: var(--muted);
-      font-size: 1.06rem;
+      font-size: 1.04rem;
+      max-width: 540px;
     }
     .hero-cta {
       display: flex;
       flex-wrap: wrap;
-      justify-content: center;
       gap: 12px;
-      margin-bottom: 28px;
+      margin-bottom: 26px;
     }
     .trust-row {
       display: flex;
       flex-wrap: wrap;
-      justify-content: center;
-      gap: 10px 22px;
+      gap: 10px 20px;
       font-size: 0.84rem;
-      color: var(--muted);
+      color: #cbd5e1;
     }
     .trust-row span { display: inline-flex; align-items: center; gap: 6px; }
-    .trust-row svg { width: 15px; height: 15px; color: var(--green); }
+    .trust-row svg { width: 15px; height: 15px; color: var(--green); flex-shrink: 0; }
 
-    /* Sections */
-    section { padding: 44px 0; }
-    .sec-head { text-align: center; margin-bottom: 30px; }
-    .sec-head h2 {
-      margin: 0 0 8px;
-      font-size: clamp(1.45rem, 3vw, 2rem);
-      letter-spacing: -0.02em;
+    /* Live Portal Mockup */
+    .mock-shell {
+      position: relative;
+      background: linear-gradient(160deg, rgba(15, 23, 42, 0.92), rgba(7, 13, 31, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 26px;
+      padding: 22px;
+      box-shadow:
+        0 28px 64px rgba(0, 0, 0, 0.55),
+        0 0 50px rgba(14, 165, 233, 0.14);
     }
-    .sec-head p { margin: 0; color: var(--muted); font-size: 0.96rem; }
-
-    /* Download Cards */
-    .dl-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
+    .mock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+    .mock-brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 0.95rem; }
+    .mock-brand img { width: 26px; height: 26px; }
+    .mock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .mock-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+    .mock-ring {
+      width: 156px;
+      height: 156px;
+      margin: 6px auto 18px;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, #38bdf8, #8b5cf6, #10b981, #38bdf8);
+      padding: 4px;
+      box-shadow: 0 0 34px rgba(56, 189, 248, 0.3);
+      animation: ringGlow 6s linear infinite;
+    }
+    @keyframes ringGlow {
+      0% { filter: hue-rotate(0deg); }
+      100% { filter: hue-rotate(360deg); }
+    }
+    .mock-ring-in {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #070d1f;
       display: flex;
       flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .mock-time {
+      font-size: 1.55rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+    }
+    .mock-state { font-size: 0.72rem; color: #34d399; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+    .mock-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .mock-pill {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.74rem;
+    }
+    .mock-pill span { display: block; color: var(--muted); font-size: 0.68rem; }
+    .mock-pill strong { color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .mock-btn {
+      width: 100%;
+      padding: 11px;
+      border-radius: 12px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 0.88rem;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.32);
+    }
+
+    /* Stats Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 14px;
+      margin: 12px 0 24px;
     }
-    .card-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      text-align: center;
+      backdrop-filter: blur(12px);
     }
+    .stat-box strong {
+      display: block;
+      font-size: 1.45rem;
+      font-weight: 850;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .stat-box span { font-size: 0.8rem; color: var(--muted); }
+
+    /* Sections */
+    section { padding: 54px 0; }
+    .sec-head { text-align: center; margin-bottom: 34px; }
+    .sec-eyebrow {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+    .sec-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.55rem, 3.2vw, 2.25rem);
+      letter-spacing: -0.025em;
+      font-weight: 850;
+    }
+    .sec-head p { margin: 0 auto; max-width: 600px; color: var(--muted); font-size: 0.97rem; }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 26px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .card:hover { border-color: rgba(56, 189, 248, 0.34); }
     .card-icon {
       width: 44px;
       height: 44px;
@@ -220,31 +364,100 @@
     }
     .card-icon.purple {
       background: rgba(139, 92, 246, 0.15);
-      border-color: rgba(139, 92, 246, 0.32);
+      border-color: rgba(139, 92, 246, 0.34);
       color: #a78bfa;
     }
+    .card-icon.green {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.34);
+      color: #34d399;
+    }
+
+    /* Features */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .feat h3 { margin: 14px 0 8px; font-size: 1.04rem; font-weight: 750; }
+    .feat p { margin: 0; color: var(--muted); font-size: 0.89rem; }
+
+    /* Pricing Spotlight */
+    .price-card {
+      max-width: 820px;
+      margin: 0 auto;
+      background: linear-gradient(145deg, rgba(14, 165, 233, 0.12), rgba(15, 23, 42, 0.9) 45%, rgba(139, 92, 246, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 24px;
+      padding: 34px;
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 28px;
+      align-items: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .price-tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.34);
+      margin-bottom: 12px;
+    }
+    .price-amt {
+      font-size: 3rem;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .price-amt small { font-size: 1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+    .price-note { color: var(--muted); font-size: 0.9rem; margin: 0 0 20px; }
+    .check-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 11px;
+      font-size: 0.91rem;
+      color: #e2e8f0;
+    }
+    .check-list li { display: flex; align-items: center; gap: 10px; }
+    .check-list svg { width: 17px; height: 17px; color: var(--green); flex-shrink: 0; }
+
+    /* Downloads */
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .dl-card { display: flex; flex-direction: column; gap: 14px; }
+    .dl-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .tag {
       font-size: 0.74rem;
       font-weight: 700;
-      padding: 4px 10px;
+      padding: 5px 11px;
       border-radius: 999px;
-      background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.3);
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--cyan);
+      border: 1px solid rgba(56, 189, 248, 0.3);
       white-space: nowrap;
     }
-    .card h3 { margin: 0; font-size: 1.2rem; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .dl-card h3 { margin: 0; font-size: 1.22rem; }
+    .dl-card p { margin: 0; color: var(--muted); font-size: 0.91rem; }
     .spec-list {
       margin: 0;
       padding: 0;
       list-style: none;
       display: grid;
-      gap: 7px;
+      gap: 8px;
       font-size: 0.87rem;
       color: #cbd5e1;
     }
-    .spec-list li { display: flex; align-items: center; gap: 8px; }
+    .spec-list li { display: flex; align-items: center; gap: 9px; }
     .spec-list li::before {
       content: "";
       width: 6px;
@@ -253,58 +466,69 @@
       background: var(--cyan);
       flex-shrink: 0;
     }
-    .dl-actions {
-      margin-top: auto;
-      padding-top: 8px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
+    .dl-actions { margin-top: auto; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; }
     .release-bar {
       margin-top: 18px;
       text-align: center;
       font-size: 0.85rem;
       color: var(--muted);
     }
-    .release-bar a { color: var(--cyan); text-decoration: underline; }
-
-    /* Features Grid */
-    .feat-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-    }
-    .feat {
-      background: rgba(15, 23, 42, 0.56);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-    }
-    .feat h4 { margin: 12px 0 6px; font-size: 1rem; }
-    .feat p { margin: 0; color: var(--muted); font-size: 0.87rem; }
 
     /* Steps */
     .steps {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
+      gap: 18px;
     }
     .step-num {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-weight: 800;
-      font-size: 0.88rem;
+      font-weight: 850;
+      font-size: 0.92rem;
       background: linear-gradient(135deg, #0ea5e9, #6366f1);
       color: #fff;
+      margin-bottom: 12px;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.3);
     }
+    .steps h3 { margin: 0 0 8px; font-size: 1.06rem; }
+    .steps p { margin: 0; color: var(--muted); font-size: 0.89rem; }
+
+    /* FAQ */
+    .faq-list { max-width: 780px; margin: 0 auto; display: grid; gap: 12px; }
+    details.faq {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+    details.faq[open] { border-color: rgba(56, 189, 248, 0.35); }
+    details.faq summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.96rem;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    details.faq summary::after {
+      content: "+";
+      font-size: 1.25rem;
+      color: var(--cyan);
+      font-weight: 700;
+    }
+    details.faq[open] summary::after { content: "−"; }
+    details.faq p { margin: 10px 0 0; color: var(--muted); font-size: 0.9rem; }
+
     code {
       background: rgba(30, 41, 59, 0.9);
       border: 1px solid var(--border);
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 6px;
       font-size: 0.84em;
       color: #7dd3fc;
@@ -312,18 +536,27 @@
 
     footer {
       border-top: 1px solid var(--border);
-      padding: 28px 0 40px;
-      margin-top: 28px;
-      text-align: center;
+      padding: 32px 0 44px;
+      margin-top: 32px;
       color: var(--muted);
       font-size: 0.86rem;
     }
-    footer a { color: var(--cyan); }
+    .foot-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .foot-links a:hover { color: var(--text); }
 
-    @media (max-width: 820px) {
-      .dl-grid, .feat-grid, .steps { grid-template-columns: 1fr; }
+    @media (max-width: 900px) {
+      .hero-grid, .price-card { grid-template-columns: 1fr; }
+      .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .feat-grid, .dl-grid, .steps { grid-template-columns: 1fr; }
       .nav-links { display: none; }
-      .hero { padding: 48px 0 36px; }
+      .hero { padding: 40px 0 28px; }
     }
   </style>
 </head>
@@ -331,16 +564,17 @@
   <nav class="nav">
     <div class="wrap nav-inner">
       <a href="#" class="brand">
-        <img src="./logo.svg" alt="Open-PisoWiFi">
+        <img src="./logo.svg" alt="OpenPisoWiFi">
         <span>Open<span class="accent">PisoWiFi</span></span>
       </a>
       <div class="nav-links">
-        <a href="#downloads">Downloads</a>
         <a href="#features">Features</a>
-        <a href="#quickstart">Quick Start</a>
-        <a href="https://github.com/gabrieljohnrg01/open-pisowifi" target="_blank" rel="noopener">GitHub</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#quickstart">Setup Guide</a>
+        <a href="#faq">FAQ</a>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+      <div class="nav-cta">
         <a href="./portal.html" class="btn btn-ghost btn-sm">Login / Register</a>
         <a href="#downloads" class="btn btn-primary btn-sm">Download</a>
       </div>
@@ -348,33 +582,136 @@
   </nav>
 
   <header class="hero">
-    <div class="wrap">
-      <div class="pill"><span class="pill-dot"></span> OpenWrt 24.10.5 &bull; 100% Free &amp; Open Source</div>
-      <h1>Self-Hosted <span class="grad">Piso WiFi</span> Firmware with Zero License Fees</h1>
-      <p>Turn an Orange Pi or supported OpenWrt router into a fast, modern coin-operated Wi-Fi hotspot with captive portal auto-popup, Anti-VPN, Anti-Tether, and live speed control.</p>
-      <div class="hero-cta">
-        <a href="#downloads" class="btn btn-primary">Download Firmware</a>
-        <a href="./portal.html" class="btn btn-ghost">Login &amp; Register</a>
+    <div class="wrap hero-grid">
+      <div>
+        <div class="pill"><span class="pill-dot"></span> Next-Gen Piso WiFi Hotspot Firmware</div>
+        <h1>Fast, Reliable <span class="grad">Piso WiFi</span> Built for Modern Operators</h1>
+        <p class="hero-sub">Launch a responsive, coin-operated Wi-Fi hotspot on Orange Pi boards or supported gigabit routers with instant captive portal auto-popup, Anti-VPN, Anti-Tether, and affordable yearly device licensing.</p>
+        <div class="hero-cta">
+          <a href="#downloads" class="btn btn-primary">Download Firmware</a>
+          <a href="./portal.html" class="btn btn-ghost">Get License Key &rarr;</a>
+        </div>
+        <div class="trust-row">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Instant Android &amp; iOS popup</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Anti-VPN &amp; Anti-Tether</span>
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Offline-ready yearly license</span>
+        </div>
       </div>
-      <div class="trust-row">
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> No cloud lock-in</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Instant captive popup</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Anti-VPN &amp; Anti-Tether</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Admin &amp; Operator roles</span>
+
+      <!-- Visual Portal Preview -->
+      <div class="mock-shell" aria-hidden="true">
+        <div class="mock-top">
+          <div class="mock-brand">
+            <img src="./logo.svg" alt="">
+            <span>Open<span style="color:#38bdf8;">PisoWiFi</span></span>
+          </div>
+          <span class="mock-badge">Connected</span>
+        </div>
+        <div class="mock-ring">
+          <div class="mock-ring-in">
+            <div class="mock-time">02:59:42</div>
+            <div class="mock-state">Active Session</div>
+          </div>
+        </div>
+        <div class="mock-pills">
+          <div class="mock-pill">
+            <span>Device MAC</span>
+            <strong>A4:7C:3E:91:0B</strong>
+          </div>
+          <div class="mock-pill">
+            <span>Assigned IP</span>
+            <strong>10.0.0.42</strong>
+          </div>
+        </div>
+        <div class="mock-btn">Insert Coin &bull; Pause Time</div>
       </div>
     </div>
   </header>
 
   <main class="wrap">
+    <div class="stats-strip">
+      <div class="stat-box"><strong>&lt; 35ms</strong><span>Portal Response Time</span></div>
+      <div class="stat-box"><strong>PHP 100</strong><span>Per Device / Year</span></div>
+      <div class="stat-box"><strong>100%</strong><span>Offline License Ready</span></div>
+      <div class="stat-box"><strong>24/7</strong><span>Unbind &amp; Transfer Anytime</span></div>
+    </div>
+
+    <!-- Features -->
+    <section id="features">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Platform Capabilities</span>
+        <h2>Everything You Need to Run a Profitable Hotspot</h2>
+        <p>Engineered for stability, low latency, and effortless day-to-day management on affordable hardware.</p>
+      </div>
+      <div class="feat-grid">
+        <div class="card feat">
+          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg></div>
+          <h3>Instant Captive Auto-Popup</h3>
+          <p>Automatic "Sign in to Wi-Fi network" popup on modern Android, iOS, and Windows devices — even before WAN is online.</p>
+        </div>
+        <div class="card feat">
+          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h3>Anti-VPN, Anti-Tether &amp; DNS Shield</h3>
+          <p>Blocks hotspot sharing, common VPN bypass protocols (OpenVPN, WireGuard, IPSec, PPTP, SOCKS), and adult content with one toggle.</p>
+        </div>
+        <div class="card feat">
+          <div class="card-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <h3>Pause, Resume &amp; Vouchers</h3>
+          <p>Customers can pause unused minutes, redeem one-time voucher codes, and track remaining time on a smooth mobile interface.</p>
+        </div>
+        <div class="card feat">
+          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+          <h3>Per-Rate Speed &amp; Data Caps</h3>
+          <p>Configure custom peso tiers with individual download/upload Mbps limits and optional data allowances per plan.</p>
+        </div>
+        <div class="card feat">
+          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg></div>
+          <h3>Live Sales &amp; Session Dashboard</h3>
+          <p>Track 24-hour, monthly, and all-time earnings, active devices, and usage live from your local <code>/admin</code> console.</p>
+        </div>
+        <div class="card feat">
+          <div class="card-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4M8 3v4M2 11h20"/></svg></div>
+          <h3>Coinbox &amp; WAN Protection</h3>
+          <p>Automatically disables coin insertion when your internet connection or coin acceptor is offline so customers never lose coins.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section id="pricing">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Simple Licensing</span>
+        <h2>Transparent Yearly Device Licensing</h2>
+        <p>No monthly surprise bills and no revenue sharing. One affordable yearly key per machine.</p>
+      </div>
+      <div class="price-card">
+        <div>
+          <span class="price-tag">Yearly Device License</span>
+          <div class="price-amt">PHP 100 <small>/ year</small></div>
+          <p class="price-note">Per device (365 days). Renew anytime to stack +365 days without losing remaining time.</p>
+          <a href="./portal.html" class="btn btn-primary" style="width:100%;">Buy License Keys</a>
+        </div>
+        <ul class="check-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Unique <code>opw-</code> license key bound to your Hardware ID</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Works 100% offline once activated — ISP outages never lock your machine</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Unbind &amp; transfer to a replacement router anytime, keeping remaining days</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Unlocks full Admin settings, custom rates, vouchers &amp; protection toggles</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Manage all your keys and active devices in one Operator Portal</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Downloads -->
     <section id="downloads">
       <div class="sec-head">
-        <h2>Download Firmware</h2>
-        <p>Pick the build that matches your hardware. All images are compiled automatically via GitHub Actions.</p>
+        <span class="sec-eyebrow">Firmware Downloads</span>
+        <h2>Choose Your Hardware Edition</h2>
+        <p>Select the firmware image built for your board. Free to flash and preview in Read-Only mode before activating.</p>
       </div>
 
       <div class="dl-grid">
-        <article class="card">
-          <div class="card-top">
+        <article class="card dl-card">
+          <div class="dl-top">
             <div class="card-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
                 <rect x="4" y="4" width="16" height="16" rx="2"/>
@@ -385,21 +722,20 @@
             <span class="tag">SD Card (.img.gz)</span>
           </div>
           <h3>Orange Pi Edition</h3>
-          <p>Ready-to-flash microSD image for Orange Pi One, PC, Zero, Zero 2, Zero 3, and PC 2.</p>
+          <p>Ready-to-flash microSD image for Orange Pi One, PC, Zero, Zero 2, Zero 3, and PC 2 boards.</p>
           <ul class="spec-list">
-            <li>Direct GPIO coin acceptor (Allan Universal 5ms debounce)</li>
-            <li>Configurable GPIO pins &amp; relay power-cut in Admin UI</li>
-            <li>Plug-and-play USB-to-LAN (RTL8152, ASIX, AX88179)</li>
-            <li>Built-in Check for Updates from <code>/admin</code></li>
+            <li>Direct GPIO coin acceptor with fast 5ms pulse debounce</li>
+            <li>Configurable GPIO pulse &amp; relay power-cut pins in <code>/admin</code></li>
+            <li>Plug-and-play USB-to-LAN adapter support (RTL8152, ASIX, AX88179)</li>
+            <li>Built-in update checker inside the Admin dashboard</li>
           </ul>
           <div class="dl-actions">
-            <a id="dlOpi" href="https://github.com/gabrieljohnrg01/open-pisowifi/releases" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Download Orange Pi Image</a>
-            <a href="https://github.com/gabrieljohnrg01/open-pisowifi/actions/workflows/build-orangepi.yml" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">CI Builds</a>
+            <a id="dlOpi" href="./portal.html" class="btn btn-primary btn-sm">Download Orange Pi Image</a>
           </div>
         </article>
 
-        <article class="card">
-          <div class="card-top">
+        <article class="card dl-card">
+          <div class="dl-top">
             <div class="card-icon purple">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
                 <rect x="2" y="14" width="20" height="6" rx="2"/>
@@ -407,106 +743,105 @@
                 <path d="M15.5 8.5a3.5 3.5 0 0 1 5 0"/>
               </svg>
             </div>
-            <span class="tag">Sysupgrade (.bin)</span>
+            <span class="tag">Router (.bin)</span>
           </div>
           <h3>Router Edition — Ruijie RG-EW1200G PRO</h3>
-          <p>Clean OpenWrt 24.10.5 <code>sysupgrade.bin</code> for Ruijie RG-EW1200G PRO v1.1 + wireless ESP8266 coinbox.</p>
+          <p>All-in-one dual-band gigabit router firmware for Ruijie RG-EW1200G PRO v1.1 + wireless ESP8266 coinbox.</p>
           <ul class="spec-list">
-            <li>Dual-band Wi-Fi hotspot out of the box (2.4G + 5G)</li>
-            <li>Wireless ESP8266 NodeMCU coinbox firmware included</li>
-            <li>Live progress bar <code>.bin</code> updater with <code>sysupgrade -T</code></li>
-            <li>Multi-VLAN sub-vendo support &amp; hardware-tuned NAT</li>
+            <li>Built-in 2.4GHz &amp; 5GHz dual-band Wi-Fi hotspot out of the box</li>
+            <li>Companion wireless ESP8266 NodeMCU coinbox firmware included</li>
+            <li>Web-based <code>.bin</code> updater with live progress bar &amp; safety checks</li>
+            <li>Multi-VLAN sub-vendo support &amp; hardware-accelerated NAT</li>
           </ul>
           <div class="dl-actions">
-            <a id="dlRuijie" href="https://github.com/gabrieljohnrg01/open-pisowifi/releases" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Download Ruijie .bin</a>
-            <a id="dlCoinbox" href="https://github.com/gabrieljohnrg01/open-pisowifi/actions/workflows/build-router-ruijie-ew1200g-pro.yml" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">ESP8266 / CI Builds</a>
+            <a id="dlRuijie" href="./portal.html" class="btn btn-primary btn-sm">Download Ruijie .bin</a>
+            <a id="dlCoinbox" href="./portal.html" class="btn btn-ghost btn-sm">Download Coinbox .bin</a>
           </div>
         </article>
       </div>
 
-      <p id="releaseInfo" class="release-bar">
-        Latest builds &amp; release archives are hosted on
-        <a href="https://github.com/gabrieljohnrg01/open-pisowifi/releases" target="_blank" rel="noopener">GitHub Releases</a>
-        and
-        <a href="https://github.com/gabrieljohnrg01/open-pisowifi/actions" target="_blank" rel="noopener">GitHub Actions</a>.
-      </p>
+      <p id="releaseInfo" class="release-bar">Checking latest firmware release...</p>
     </section>
 
-    <section id="features">
-      <div class="sec-head">
-        <h2>Built for Real Piso WiFi Operations</h2>
-        <p>Lightweight POSIX shell &amp; nftables engine — fast on 16 MB routers and low-power SBCs.</p>
-      </div>
-      <div class="feat-grid">
-        <div class="feat">
-          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg></div>
-          <h4>Instant Captive Popup</h4>
-          <p>RFC 8910 DHCP Option 114 + self-healing wildcard DNS triggers "Sign in to network" immediately on Android &amp; iOS.</p>
-        </div>
-        <div class="feat">
-          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-          <h4>Anti-VPN &amp; Anti-Tether</h4>
-          <p>Blocks hotspot sharing (TTL rules), VPN tunnels (OpenVPN, WireGuard, IPSec, PPTP, SOCKS), and optional Adult DNS shield.</p>
-        </div>
-        <div class="feat">
-          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-          <h4>Pause, Resume &amp; Vouchers</h4>
-          <p>Customers can pause/resume remaining time, redeem one-time vouchers, and view live countdowns on a sleek mobile UI.</p>
-        </div>
-        <div class="feat">
-          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-          <h4>Per-Rate Speed Limiter</h4>
-          <p>Custom Peso rates with individual download/upload caps (Mbps) and optional data limits enforced via Linux HTB + IFB.</p>
-        </div>
-        <div class="feat">
-          <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-          <h4>Admin &amp; Operator Roles</h4>
-          <p>Full Admin control plus a restricted Operator login for staff to check 24h/Monthly/Total earnings and manage vouchers.</p>
-        </div>
-        <div class="feat">
-          <div class="card-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4M8 3v4M2 11h20"/></svg></div>
-          <h4>Coinbox &amp; WAN Guard</h4>
-          <p>Automatically disables "Insert Coin" when WAN internet or the coinbox is offline so customers never lose coins.</p>
-        </div>
-      </div>
-    </section>
-
+    <!-- Quick Start -->
     <section id="quickstart">
       <div class="sec-head">
-        <h2>Quick Start</h2>
-        <p>Go from download to a working Piso WiFi hotspot in minutes.</p>
+        <span class="sec-eyebrow">Quick Setup</span>
+        <h2>Up and Running in 3 Simple Steps</h2>
+        <p>From fresh hardware to earning coins in just a few minutes.</p>
       </div>
       <div class="steps">
         <div class="card">
           <span class="step-num">1</span>
-          <h3>Flash the Firmware</h3>
-          <p>Write the Orange Pi <code>.img.gz</code> to a microSD card (Rufus / BalenaEtcher), or flash the Ruijie <code>sysupgrade.bin</code> with <strong>Keep settings unchecked</strong>.</p>
+          <h3>Flash Your Device</h3>
+          <p>Write the Orange Pi <code>.img.gz</code> to a microSD card using Rufus or BalenaEtcher, or flash the Ruijie <code>.bin</code> with Keep Settings unchecked.</p>
         </div>
         <div class="card">
           <span class="step-num">2</span>
           <h3>Connect WAN &amp; Coinbox</h3>
-          <p>Plug your ISP modem into WAN, connect your AP/LAN port (or join the built-in <code>OpenPisoWiFi-XXXX</code> Wi-Fi), and wire your coin acceptor or ESP8266 coinbox.</p>
+          <p>Plug your ISP modem into WAN, wire your coin acceptor (or pair your ESP8266 coinbox), and connect to the hotspot network.</p>
         </div>
         <div class="card">
           <span class="step-num">3</span>
-          <h3>Open Admin Panel</h3>
-          <p>Visit <code>http://10.0.0.1/admin</code> and sign in with default <code>admin</code> / <code>admin</code> (or <code>operator</code> / <code>operator</code>), then change your passwords and set your rates.</p>
+          <h3>Activate &amp; Configure</h3>
+          <p>Open <code>http://10.0.0.1/admin</code> (default <code>admin</code> / <code>admin</code>), enter your <code>opw-</code> yearly license key, set your rates, and start accepting coins.</p>
         </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="sec-head">
+        <span class="sec-eyebrow">FAQ</span>
+        <h2>Common Questions</h2>
+      </div>
+      <div class="faq-list">
+        <details class="faq">
+          <summary>What happens to my machine if my internet connection goes offline?</summary>
+          <p>Once activated with your <code>opw-</code> key, your license is cryptographically verified locally on the device. Brief or extended ISP outages will never lock out your admin panel or lose your remaining days.</p>
+        </details>
+        <details class="faq">
+          <summary>Can I move my license key if my router or Orange Pi gets replaced?</summary>
+          <p>Yes. Log in to the <a href="./portal.html" style="color:#38bdf8;text-decoration:underline;">Operator Portal</a>, click <strong>Unbind</strong> next to your key, and paste the same key into your replacement unit — all remaining days transfer automatically.</p>
+        </details>
+        <details class="faq">
+          <summary>Can I try the firmware before buying a license key?</summary>
+          <p>Yes! You can download, flash, and preview both the Customer Portal and the <code>/admin</code> dashboard in Read-Only mode right away, then unlock full configuration anytime with a PHP 100 yearly key.</p>
+        </details>
+        <details class="faq">
+          <summary>How do renewals work after 1 year?</summary>
+          <p>Click <strong>Renew +1 Year</strong> next to your existing key in the Operator Portal (PHP 100). If you renew early, +365 days are stacked directly onto your existing expiration date so you never lose unused days.</p>
+        </details>
       </div>
     </section>
   </main>
 
   <footer>
-    <div class="wrap">
-      OpenPisoWiFi &bull; 100% Open Source on <a href="https://github.com/gabrieljohnrg01/open-pisowifi" target="_blank" rel="noopener">GitHub</a>
+    <div class="wrap foot-inner">
+      <div class="brand" style="font-size:1rem;">
+        <img src="./logo.svg" alt="" style="width:26px;height:26px;">
+        <span>Open<span class="accent">PisoWiFi</span></span>
+      </div>
+      <div class="foot-links">
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#downloads">Downloads</a>
+        <a href="./portal.html">Login / Register</a>
+      </div>
+      <div>&copy; <span id="yr"></span> OpenPisoWiFi. All rights reserved.</div>
     </div>
   </footer>
 
   <script>
+    document.getElementById('yr').textContent = new Date().getFullYear();
     (async () => {
+      const info = document.getElementById('releaseInfo');
       try {
         const res = await fetch('https://api.github.com/repos/gabrieljohnrg01/open-pisowifi/releases/latest');
-        if (!res.ok) return;
+        if (!res.ok) {
+          info.textContent = 'Firmware packages are published here as soon as a release is ready.';
+          return;
+        }
         const rel = await res.json();
         const assets = Array.isArray(rel.assets) ? rel.assets : [];
         const opi = assets.find((a) => /orangepi.*ext4.*\.img\.gz$/i.test(a.name))
@@ -526,13 +861,14 @@
         if (coinbox) {
           const el = document.getElementById('dlCoinbox');
           el.href = coinbox.browser_download_url;
-          el.textContent = 'Download ESP8266 Coinbox .bin';
+          el.textContent = 'Download Coinbox .bin';
         }
-        if (rel.tag_name) {
-          document.getElementById('releaseInfo').innerHTML =
-            `Latest release: <strong>${rel.tag_name}</strong> &bull; <a href="${rel.html_url}" target="_blank" rel="noopener">Release notes &amp; checksums</a>`;
-        }
-      } catch (_) {}
+        info.innerHTML = rel.tag_name
+          ? `Latest official release: <strong>${rel.tag_name}</strong>`
+          : 'Select your hardware above to download the latest firmware.';
+      } catch (_) {
+        info.textContent = 'Select your hardware above to download the latest firmware.';
+      }
     })();
   </script>
 </body>
