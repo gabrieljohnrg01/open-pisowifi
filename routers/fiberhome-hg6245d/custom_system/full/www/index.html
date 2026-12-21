@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenPisoWiFi Portal</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/portal.css">
+</head>
+<body>
+  <main class="container">
+<p id="rp2725Bandwidth" role="status" hidden>Bandwidth control is unavailable on this firmware.</p>
+    <header class="header">
+      <div class="brand">
+        <img src="/assets/logo.svg" alt="Open-PisoWiFi" class="brand-icon">
+        <div class="brand-text">
+          <h1 id="portalTitle">Open<span class="accent">PisoWiFi</span></h1>
+          <p class="brand-sub">Connect &bull; Redeem &bull; Enjoy</p>
+        </div>
+      </div>
+      <span id="statusBadge" class="badge badge-off">Disconnected</span>
+    </header>
+
+    <section class="card">
+      <div class="hero-grid">
+        <div class="hero-side">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="14" width="20" height="6" rx="2"/>
+            <path d="M6 17h.01M10 17h.01M6 14V6M18 14v-3"/>
+            <path d="M15.5 8.5a3.5 3.5 0 0 1 5 0"/>
+          </svg>
+          <span class="hero-label">MAC Address</span>
+          <span class="hero-pill" id="deviceInfo">--:--:--:--:--:--</span>
+        </div>
+
+        <div class="timer-ring state-off" id="timerRing">
+          <div class="timer-ring-inner">
+            <svg class="timer-ticks" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+              <circle cx="50" cy="50" r="46" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 6" stroke-linecap="round"/>
+            </svg>
+            <svg class="timer-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7v5l3 2"/>
+            </svg>
+            <div class="timer" id="timerDisplay">00:00:00</div>
+            <div class="timer-sub" id="timerSub">Offline</div>
+          </div>
+        </div>
+
+        <div class="hero-side">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M2 12h20M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+          </svg>
+          <span class="hero-label">Device IP</span>
+          <span class="hero-pill" id="ipInfo">--.--.--.--</span>
+        </div>
+      </div>
+
+      <div class="actions" id="sessionActions">
+        <button id="btnInsertCoin" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <ellipse cx="12" cy="6" rx="7" ry="3"/>
+            <path d="M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/>
+            <path d="M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"/>
+          </svg>
+          Insert Coin
+        </button>
+        <button id="btnPause" class="btn btn-warn hidden">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="5" width="4" height="14" rx="1"/>
+            <rect x="14" y="5" width="4" height="14" rx="1"/>
+          </svg>
+          Pause Time
+        </button>
+        <button id="btnResume" class="btn btn-success hidden">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="7,5 19,12 7,19"/>
+          </svg>
+          Resume Time
+        </button>
+      </div>
+    </section>
+
+    <div id="coinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coinModalTitle">
+      <section class="card coin-card modal-dialog">
+        <button type="button" id="btnCloseCoin" class="modal-close" aria-label="Close">&times;</button>
+        <div class="coin-icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="26" height="26">
+            <ellipse cx="12" cy="6" rx="7" ry="3"/>
+            <path d="M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/>
+            <path d="M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"/>
+          </svg>
+        </div>
+        <h2 id="coinModalTitle" style="margin:6px 0 4px;font-size:1.3rem;">Coin Slot Open</h2>
+        <p class="hint">Insert coins now &bull; Countdown: <strong id="slotCountdown">60</strong>s</p>
+        <div class="coin-progress"><div id="slotBar" class="coin-progress-fill"></div></div>
+        <div class="coin-total" id="coinTotalWrap">PHP <span id="slotPesos">0</span></div>
+        <button id="btnClaim" class="btn btn-success" style="width:100%;">Done / Claim Internet</button>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title-wrap">
+          <div class="card-icon purple">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
+              <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+              <path d="M13 5v2M13 17v2M13 11v2"/>
+            </svg>
+          </div>
+          <div>
+            <h2>Redeem Voucher</h2>
+            <p class="card-sub">Enter voucher code to redeem time</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-row">
+        <div class="input-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+            <line x1="7" y1="7" x2="7.01" y2="7"/>
+          </svg>
+          <input id="voucherInput" type="text" placeholder="Enter voucher code (e.g. WIFI-AB12CD)" autocomplete="off">
+        </div>
+        <button id="btnVoucher" class="btn btn-purple btn-rect">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="20 12 20 22 4 22 4 12"/>
+            <rect x="2" y="7" width="20" height="5"/>
+            <line x1="12" y1="22" x2="12" y2="7"/>
+            <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/>
+            <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
+          </svg>
+          Redeem
+        </button>
+      </div>
+      <p id="msgBox" class="msg"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title-wrap">
+          <div class="card-icon cyan">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19">
+              <rect x="3" y="14" width="4" height="7" rx="1"/>
+              <rect x="10" y="9" width="4" height="12" rx="1"/>
+              <rect x="17" y="4" width="4" height="17" rx="1"/>
+            </svg>
+          </div>
+          <div>
+            <h2>Wi-Fi Rates</h2>
+            <p class="card-sub">Choose your preferred package</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>Amount</th><th>Time</th></tr>
+          </thead>
+          <tbody id="ratesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/portal.js"></script>
+</body>
+</html>

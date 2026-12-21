@@ -1,0 +1,15 @@
+#!/bin/sh
+# Compatible subset used by OpenPisoWiFi: -i FILE, -e @.name[index].name.
+set -eu
+input=-
+expr=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -i) [ "$#" -ge 2 ] || exit 2; input=$2; shift 2;;
+        -e) [ "$#" -ge 2 ] || exit 2; expr=$2; shift 2;;
+        *) exit 2;;
+    esac
+done
+[ -n "$expr" ] || exit 2
+here=$(cd "$(dirname "$0")" && pwd -P)
+LC_ALL=C OPENWIFI_JSON_QUERY="$expr" awk -f "$here/jsonfilter.awk" "$input"

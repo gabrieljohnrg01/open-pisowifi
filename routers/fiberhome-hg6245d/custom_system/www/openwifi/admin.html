@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenPisoWiFi Admin</title>
+<link rel="stylesheet" href="/assets/portal.css">
+</head>
+<body>
+<main class="container container-wide">
+<header class="header"><div class="brand"><img src="/assets/logo.svg" class="brand-icon" alt=""><div class="brand-text"><h1>OpenPisoWiFi <span class="accent">Admin</span></h1><p class="brand-sub">HG6245D &middot; RP2725</p></div></div><a class="btn btn-sm" href="/">Customer portal</a></header>
+<section class="card" id="loginCard"><h2>Admin access</h2><form id="login" class="login-stack"><label for="token">Maintenance token</label><input id="token" type="password" required pattern="[0-9a-f]{32}" maxlength="32" autocomplete="off"><button class="btn btn-primary">Sign in</button></form><p>Generate your token using the local admin-token.sh command.</p></section>
+<section class="card hidden" id="dashboard"><div class="header"><h2>Voucher overview</h2><button class="btn btn-sm" id="logout">Sign out</button></div><div class="hero-grid"><div><p>Available vouchers</p><strong class="timer" id="vouchers">0</strong></div><div><p>Active sessions</p><strong class="timer" id="sessions">0</strong></div></div><p id="access">Internet access control is pending.</p><h2>Create voucher</h2><form id="create" class="login-stack"><label for="minutes">Duration (minutes)</label><input type="number" id="minutes" min="1" max="480" required value="5"><button class="btn btn-primary">Generate voucher</button></form><p id="generated" role="status"></p></section>
+<p id="message" role="status"></p>
+</main>
+<script src="/assets/admin.js" defer></script>
+</body>
+</html>

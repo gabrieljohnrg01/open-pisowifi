@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
+root=${root%/}
+OPENWIFI_ROOT=$root
+OPENWIFI_STATE=${OPENWIFI_STATE:-/var/run/openwifi}
+OPENWIFI_BIND=${OPENWIFI_BIND:-127.0.0.1}
+OPENWIFI_PORT=${OPENWIFI_PORT:-8788}
+. "$root/etc/openwifi/listen.conf"
+export OPENWIFI_ROOT OPENWIFI_STATE
+listener=$root/usr/lib/openwifi/listener-armv7
+handler=$root/usr/lib/openwifi/request.sh
+pidfile=$OPENWIFI_STATE/listener.pid
+
+running() {
+    [ -f "$pidfile" ] || return 1
+    IFS= read -r pid < "$pidfile" || return 1
+    case "$pid" in ''|*[!0-9]*|0|1) return 1;; esac
+    [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$listener" ]
+}
+
+case "${1:-start}" in
+    start)
+        umask 077
+        mkdir -p "$OPENWIFI_STATE/vouchers" "$OPENWIFI_STATE/sessions"
+        exec 9>"$OPENWIFI_STATE/start.lock"
+        flock -x 9
+        if running; then
+            printf 'OpenPisoWiFi already running (PID %s)\n' "$pid"
+            exit 0
+        fi
+        octets=$(printf '%s\n' "$OPENWIFI_BIND" | awk -F. '
+            NF == 4 && $0 ~ /^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$/ {
+                for (i=1; i<=4; i++) if ($i > 255) exit 1
+                if ($1 == 0 || $1 >= 224) exit 1
+                printf "%d %d %d %d\n", $1, $2, $3, $4
+            }')
+        [ -n "$octets" ] || { echo 'Set a specific IPv4 address.' >&2; exit 2; }
+        case "$OPENWIFI_PORT" in ''|*[!0-9]*) echo 'Invalid port.' >&2; exit 2;; esac
+        set -- $octets
+        "$listener" "$1" "$2" "$3" "$4" "$OPENWIFI_PORT" "$handler" \
+            9>&- </dev/null >/dev/null 2>&1 &
+        pid=$!
+        printf '%s\n' "$pid" > "$pidfile"
+        sleep 1
+        if ! running; then
+            rm -f "$pidfile"
+            echo 'OpenPisoWiFi listener could not start. Check the bind address, port and executable.' >&2
+            exit 1
+        fi
+        printf 'OpenPisoWiFi listening on http://%s:%s/ (PID %s)\n' "$OPENWIFI_BIND" "$OPENWIFI_PORT" "$pid"
+        ;;
+    stop)
+        [ -d "$OPENWIFI_STATE" ] || exit 0
+        exec 9>"$OPENWIFI_STATE/start.lock"
+        flock -x 9
+        if running; then kill "$pid"; fi
+        rm -f "$pidfile"
+        ;;
+    status)
+        if running; then printf 'running (PID %s)\n' "$pid"; else echo 'stopped'; exit 1; fi
+        ;;
+    *) echo 'Usage: openwifi-agent {start|stop|status}' >&2; exit 2;;
+esac
+

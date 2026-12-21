@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=${OPENWIFI_ROOT:?}
+[ -x /fhrom/bin/curl ] || { echo 'RP2725 curl is unavailable' >&2; exit 127; }
+LD_LIBRARY_PATH="/fhrom/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec /fhrom/bin/curl --cacert "$root/etc/openwifi/ca-bundle.pem" "$@"

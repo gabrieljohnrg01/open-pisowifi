@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenPisoWiFi</title>
+<link rel="stylesheet" href="/assets/portal.css">
+</head>
+<body>
+<main class="container">
+<header class="header"><div class="brand"><img src="/assets/logo.svg" class="brand-icon" alt=""><div class="brand-text"><h1>Open<span class="accent">PisoWiFi</span></h1><p class="brand-sub">HG6245D</p></div></div><a href="/admin" class="btn btn-sm">Admin</a></header>
+<section class="card">
+<div class="timer-ring state-off" id="timerRing"><div class="timer-ring-inner"><div id="session" class="timer" role="status">--:--:--</div><div class="timer-sub">Voucher time remaining</div></div></div>
+<p id="access" role="status">Internet access control is pending.</p>
+<form method="post" action="/redeem" class="login-stack">
+<label for="code">Voucher code</label>
+<input id="code" name="code" required maxlength="32" pattern="[0-9a-f]{32}" autocomplete="off" autocapitalize="none">
+<button type="submit" class="btn btn-primary">Redeem voucher</button>
+</form>
+</section>
+</main>
+<script src="/assets/prototype.js" defer></script>
+</body>
+</html>

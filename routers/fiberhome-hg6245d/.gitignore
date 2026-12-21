@@ -1,0 +1,3 @@
+# Never commit repacked or vendor firmware images to Git
+*.bin
+*.ubifs
