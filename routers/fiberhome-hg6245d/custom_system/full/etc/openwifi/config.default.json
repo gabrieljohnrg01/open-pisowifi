@@ -1,9 +1,9 @@
 {
   "portal_title": "OpenPisoWiFi",
   "admin_username": "admin",
-  "admin_password": "__ADMIN_PASSWORD__",
+  "admin_password": "admin",
   "operator_username": "operator",
-  "operator_password": "",
+  "operator_password": "operator",
   "anti_tether": false,
   "anti_vpn": false,
   "adult_shield": false,

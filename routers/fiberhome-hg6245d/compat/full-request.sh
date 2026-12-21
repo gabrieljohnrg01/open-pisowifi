@@ -65,9 +65,6 @@ if [ "${OPENWIFI_COINBOX_ONLY:-0}" = 1 ]; then
         *) plain '404 Not Found' 'Unknown coinbox route'; exit;;
     esac
 else
-if [ "${OPENWIFI_GUEST_ONLY:-0}" = 1 ]; then
-    case "$path" in /admin|/admin/|/cgi-bin/admin|/assets/admin.js) plain '403 Forbidden' 'Management interface only'; exit;; esac
-fi
 case "$REQUEST_METHOD $path" in
     'GET /') static index.html 'text/html; charset=UTF-8'; exit;;
     'GET /admin'|'GET /admin/') static admin/index.html 'text/html; charset=UTF-8'; exit;;

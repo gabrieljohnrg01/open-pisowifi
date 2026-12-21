@@ -26,9 +26,7 @@ initialize() {
     umask 077
     mkdir -p "$OPENWIFI_DIR" "$OPENWIFI_STATE"
     if [ ! -f "$OPENWIFI_DIR/config.json" ]; then
-        password=$(dd if=/dev/urandom bs=16 count=1 2>/dev/null | od -x | awk 'NF>1 {for(i=2;i<=NF;i++) printf "%s", $i}' | tr 'A-F' 'a-f')
-        [ "${#password}" -eq 32 ] || exit 1
-        sed "s/__ADMIN_PASSWORD__/$password/g" "$root/etc/openwifi/config.default.json" > "$OPENWIFI_DIR/config.json.tmp"
+        cp "$root/etc/openwifi/config.default.json" "$OPENWIFI_DIR/config.json.tmp"
         mv "$OPENWIFI_DIR/config.json.tmp" "$OPENWIFI_DIR/config.json"
     fi
     cp "$root/etc/openwifi/platform" "$OPENWIFI_DIR/platform"

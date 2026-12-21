@@ -100,7 +100,7 @@ def main():
     write(config / "platform", "fiberhome-hg6245d\n")
     bootstrap = (COMMON / "etc/uci-defaults/50-openwifi-bootstrap").read_text(encoding="utf-8")
     default = json.loads(bootstrap.split('cat > /etc/openwifi/config.json <<EOF\n', 1)[1].split('\nEOF', 1)[0])
-    default.update(admin_password="__ADMIN_PASSWORD__", operator_password="", coinbox_secret="openwifi-local-key", anti_tether=False, anti_vpn=False)
+    default.update(admin_password="admin", operator_password="operator", coinbox_secret="openwifi-local-key", anti_tether=False, anti_vpn=False)
     write(config / "config.default.json", json.dumps(default, indent=2)+"\n")
     print(f"Assembled {TARGET}")
 

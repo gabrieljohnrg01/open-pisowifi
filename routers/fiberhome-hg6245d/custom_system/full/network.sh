@@ -53,8 +53,19 @@ case "${1:-status}" in
         fi
         ;;
     restore)
-        [ -r "$profile" ] || exit 0
-        read -r port members < "$profile" || exit 1
+        if [ -r "$profile" ]; then
+            read -r port members < "$profile" || exit 1
+        else
+            port=lan1
+            members="wl0 wl1"
+            # Wait up to 45s on first boot for vendor bridge & Wi-Fi interfaces
+            _w=0
+            while [ "$_w" -lt 45 ]; do
+                if [ -e /sys/class/net/br0/brif/wl0 ] && [ -e /sys/class/net/br0/brif/wl1 ]; then break; fi
+                _w=$((_w + 1))
+                sleep 1
+            done
+        fi
         start_network "$port" $members
         ;;
     status) "$uplink" status; "$guest" status; "$service" guest-status;;
