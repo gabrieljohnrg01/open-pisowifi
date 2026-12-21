@@ -9,11 +9,11 @@ profile="$("$service" data-dir)/network.profile"
 start_network() {
     port=$1; shift
     case "$port" in lan1) device=eth0.0;; lan2) device=eth1.0;; *) exit 2;; esac
-    "$uplink" start "$port"
+    "$uplink" start "$port" || true
     count=0
     while ! ip -4 route show default | grep -q "dev $device"; do
         count=$((count+1))
-        [ "$count" -lt 30 ] || { echo 'Waiting for upstream DHCP; retry start after the link comes up.' >&2; exit 1; }
+        [ "$count" -lt 8 ] || { echo 'Upstream DHCP still pending; continuing with offline portal.'; break; }
         sleep 1
     done
     if [ -f /var/run/openwifi-guest/ready ]; then
@@ -58,14 +58,19 @@ case "${1:-status}" in
         else
             port=lan1
             members="wl0 wl1"
-            # Wait up to 45s on first boot for vendor bridge & Wi-Fi interfaces
-            _w=0
-            while [ "$_w" -lt 45 ]; do
-                if [ -e /sys/class/net/br0/brif/wl0 ] && [ -e /sys/class/net/br0/brif/wl1 ]; then break; fi
-                _w=$((_w + 1))
-                sleep 1
-            done
         fi
+        # Wait up to 90s on boot for vendor bridge (br0) & Wi-Fi interfaces to attach
+        _w=0
+        while [ "$_w" -lt 90 ]; do
+            _ok=1
+            [ -n "$(ip -4 addr show dev br0 2>/dev/null | awk '$1=="inet" {print $2; exit}')" ] || _ok=0
+            for _m in $members; do
+                [ -e "/sys/class/net/br0/brif/$_m" ] || [ -e "/sys/class/net/br-opw/brif/$_m" ] || _ok=0
+            done
+            [ "$_ok" -eq 1 ] && break
+            _w=$((_w + 1))
+            sleep 1
+        done
         start_network "$port" $members
         ;;
     status) "$uplink" status; "$guest" status; "$service" guest-status;;

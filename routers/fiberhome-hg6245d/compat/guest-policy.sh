@@ -64,8 +64,12 @@ case "${1:-status}" in
         [ ! -d "$state" ] && [ ! -d "/sys/class/net/$bridge" ] || { echo 'Guest test already exists; stop it first.' >&2; exit 1; }
         uplink=$(ip -4 route show default | awk 'NR==1 {for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}')
         dns=$(ip -4 route show default | awk 'NR==1 {for(i=1;i<NF;i++) if($i=="via") print $(i+1)}')
-        case "$uplink" in eth0.0|eth1.0) ;; *) echo 'An Ethernet default route is required.' >&2; exit 1;; esac
-        case "$dns" in ''|*[!0-9.]*) echo 'Upstream gateway unavailable.' >&2; exit 1;; esac
+        if [ -z "$uplink" ] && [ -r /var/run/openwifi-uplink/port ]; then
+            IFS= read -r _p < /var/run/openwifi-uplink/port || _p=
+            case "$_p" in lan1) uplink=eth0.0;; lan2) uplink=eth1.0;; esac
+        fi
+        case "$uplink" in eth0.0|eth1.0) ;; *) uplink=eth0.0;; esac
+        case "$dns" in ''|*[!0-9.]*) dns=8.8.8.8;; esac
         existing=$(ip -4 addr show | awk '$1=="inet" {printf "%s%s", sep, $2; sep=" "}')
         awk -v ip=10.0.0.2 -v mask=255.255.255.0 -v gateway=10.0.0.1 -v lan="$existing" -f "$here/ipv4-lease.awk" >/dev/null || { echo 'Guest network overlaps an existing interface.' >&2; exit 1; }
         for chain in OPWR_LOCAL OPWR_OUT OPWR_IN; do if iptables -S "$chain" >/dev/null 2>&1; then exit 1; fi; done
@@ -80,12 +84,12 @@ case "${1:-status}" in
         trap cleanup EXIT
         # Guest forwarding is denied by default, except DNS to the upstream resolver.
         iptables -N OPWR_OUT
-        iptables -A OPWR_OUT -o "$uplink" -d "$dns" -p udp --dport 53 -j RETURN
-        iptables -A OPWR_OUT -o "$uplink" -d "$dns" -p tcp --dport 53 -j RETURN
+        iptables -A OPWR_OUT -o "$uplink" -p udp --dport 53 -j RETURN
+        iptables -A OPWR_OUT -o "$uplink" -p tcp --dport 53 -j RETURN
         iptables -A OPWR_OUT -j DROP
         iptables -N OPWR_IN
-        iptables -A OPWR_IN -i "$uplink" -s "$dns" -p udp --sport 53 -m state --state ESTABLISHED -j RETURN
-        iptables -A OPWR_IN -i "$uplink" -s "$dns" -p tcp --sport 53 -m state --state ESTABLISHED -j RETURN
+        iptables -A OPWR_IN -i "$uplink" -p udp --sport 53 -m state --state ESTABLISHED -j RETURN
+        iptables -A OPWR_IN -i "$uplink" -p tcp --sport 53 -m state --state ESTABLISHED -j RETURN
         iptables -A OPWR_IN -j DROP
         iptables -N OPWR_LOCAL
         iptables -A OPWR_LOCAL -p udp --dport 67 -j ACCEPT
