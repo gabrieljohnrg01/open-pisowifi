@@ -20,11 +20,11 @@ if [ -n "$CLIENT_MAC" ]; then
         if [ "$STATE" = "active" ]; then
             _rem="$(session_remaining)"
             if [ "$_rem" -gt 0 ] && fw_ready && [ -r "$(fw_auth_file "$CLIENT_MAC")" ] && grep -qxF "$REMOTE_ADDR" "$(fw_auth_file "$CLIENT_MAC")"; then
-                printf '{"captive":false,"seconds-remaining":%s,"venue-info-url":"http://10.0.0.1:8790/"}\n' "$_rem"
+                printf '{"captive":false,"seconds-remaining":%s,"venue-info-url":"http://10.0.0.1/"}\n' "$_rem"
                 exit 0
             fi
         fi
     fi
 fi
 
-printf '{"captive":true,"user-portal-url":"http://10.0.0.1:8790/"}\n'
+printf '{"captive":true,"user-portal-url":"http://10.0.0.1/"}\n'

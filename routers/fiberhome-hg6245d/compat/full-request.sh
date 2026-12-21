@@ -6,7 +6,7 @@ export OPENWIFI_LIB_DIR="$root/usr/lib/openwifi"
 export OPENWIFI_DIR=${OPENWIFI_DIR:?}
 export OPENWIFI_RUN_DIR=${OPENWIFI_STATE:?}
 export PATH="$OPENWIFI_LIB_DIR/bin:$PATH"
-export REQUEST_METHOD= QUERY_STRING= CONTENT_LENGTH=0 HTTP_AUTHORIZATION= HTTP_X_COINBOX_KEY= REMOTE_ADDR= REQUEST_URI=
+export REQUEST_METHOD= QUERY_STRING= CONTENT_LENGTH=0 HTTP_AUTHORIZATION= HTTP_X_COINBOX_KEY= HTTP_HOST= REMOTE_ADDR= REQUEST_URI=
 cr=$(printf '\r')
 
 response() {
@@ -53,6 +53,8 @@ while IFS= read -r -n 2049 line; do
         [Xx]-[Cc][Oo][Ii][Nn][Bb][Oo][Xx]-[Kk][Ee][Yy]:*)
             [ "$key_seen" -eq 0 ] || { plain '400 Bad Request' 'Duplicate coinbox key'; exit; }; key_seen=1
             HTTP_X_COINBOX_KEY=$(printf '%s' "${line#*:}" | sed 's/^[ \t]*//');;
+        [Hh][Oo][Ss][Tt]:*)
+            HTTP_HOST=$(printf '%s' "${line#*:}" | tr -d ' \t');;
         [Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]:*) plain '400 Bad Request' 'Unsupported transfer encoding'; exit;;
     esac
 done
@@ -65,6 +67,14 @@ if [ "${OPENWIFI_COINBOX_ONLY:-0}" = 1 ]; then
         *) plain '404 Not Found' 'Unknown coinbox route'; exit;;
     esac
 else
+if [ "${OPENWIFI_GUEST_ONLY:-0}" = 1 ] && [ "$REQUEST_METHOD" = GET ]; then
+    case "$HTTP_HOST" in
+        ''|10.0.0.1|10.0.0.1:80|10.0.0.1:8790) ;;
+        *)
+            printf 'HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n'
+            exit;;
+    esac
+fi
 case "$REQUEST_METHOD $path" in
     'GET /') static index.html 'text/html; charset=UTF-8'; exit;;
     'GET /admin'|'GET /admin/') static admin/index.html 'text/html; charset=UTF-8'; exit;;
@@ -77,7 +87,7 @@ case "$path" in
     /cgi-bin/api|/cgi-bin/admin|/cgi-bin/capport) handler="$root/www$path";;
     *)
         if [ "${OPENWIFI_GUEST_ONLY:-0}" = 1 ] && [ "$REQUEST_METHOD" = GET ]; then
-            printf 'HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1:8790/\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n'
+            printf 'HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n'
         else plain '404 Not Found' 'Route not found'; fi
         exit;;
 esac

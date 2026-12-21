@@ -31,6 +31,7 @@ cleanup() {
     iptables -D INPUT -i "$bridge" -j OPWR_LOCAL 2>/dev/null
     iptables -D FORWARD -i "$bridge" -j OPWR_OUT 2>/dev/null
     iptables -D FORWARD -o "$bridge" -j OPWR_IN 2>/dev/null
+    iptables -t nat -D PREROUTING -i "$bridge" -d "$address" -p tcp --dport 80 -j REDIRECT --to-ports "$portal_port" 2>/dev/null
     iptables -t nat -D PREROUTING -i "$bridge" -p tcp --dport 80 -j OPWR_REDIRECT 2>/dev/null
     iptables -t nat -D POSTROUTING -s "$subnet" -o "$uplink" -j OPWR_POST 2>/dev/null
     ip6tables -D INPUT -i "$bridge" -j OPWR6_DROP 2>/dev/null
@@ -106,6 +107,7 @@ case "${1:-status}" in
         iptables -t nat -N OPWR_REDIRECT
         iptables -t nat -A OPWR_REDIRECT -p tcp -j REDIRECT --to-ports "$portal_port"
         iptables -t nat -I PREROUTING 1 -i "$bridge" -p tcp --dport 80 -j OPWR_REDIRECT
+        iptables -t nat -I PREROUTING 1 -i "$bridge" -d "$address" -p tcp --dport 80 -j REDIRECT --to-ports "$portal_port"
         brctl addbr "$bridge"
         ip addr add "$address/24" dev "$bridge"
         ip link set "$bridge" up
@@ -121,6 +123,7 @@ interface $bridge
 option subnet 255.255.255.0
 option router $address
 option dns $dns
+option 114 687474703a2f2f31302e302e302e312f6367692d62696e2f636170706f7274
 option lease 600
 lease_file $state/leases
 pidfile $state/dhcp.pid

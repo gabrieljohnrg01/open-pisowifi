@@ -55,7 +55,6 @@ def main():
             from session_adapt import adapt_session_cgi
             text = adapt_session_cgi(name, text)
         if name == "capport":
-            text = text.replace("http://10.0.0.1/", "http://10.0.0.1:8790/")
             text = text.replace('store_init\n', '. "$OPENWIFI_LIB_DIR/firewall.sh"\nstore_init\n', 1)
             text = text.replace('if [ "$_rem" -gt 0 ]; then', 'if [ "$_rem" -gt 0 ] && fw_ready && [ -r "$(fw_auth_file "$CLIENT_MAC")" ] && grep -qxF "$REMOTE_ADDR" "$(fw_auth_file "$CLIENT_MAC")"; then')
         write(web / "cgi-bin" / f"{name}.sh", text)
