@@ -25,10 +25,11 @@ export OPENWIFI_PORT=${OPENWIFI_PORT:-8790}
 initialize() {
     umask 077
     mkdir -p "$OPENWIFI_DIR" "$OPENWIFI_STATE"
-    if [ ! -f "$OPENWIFI_DIR/config.json" ]; then
-        cp "$root/etc/openwifi/config.default.json" "$OPENWIFI_DIR/config.json.tmp"
-        mv "$OPENWIFI_DIR/config.json.tmp" "$OPENWIFI_DIR/config.json"
-    fi
+    (
+        exec 7>"$OPENWIFI_STATE/cgi.lock"
+        flock -x 7
+        /bin/sh "$root/usr/lib/openwifi/migrate-config.sh" "$root" "$OPENWIFI_DIR"
+    )
     cp "$root/etc/openwifi/platform" "$OPENWIFI_DIR/platform"
     cmp -s "$root/etc/openwifi/license.pub" "$OPENWIFI_DIR/license.pub" || cp "$root/etc/openwifi/license.pub" "$OPENWIFI_DIR/license.pub"
     if [ -r /var/run/openwifi-uplink/online ]; then cp /var/run/openwifi-uplink/online "$OPENWIFI_STATE/wan.online"; elif [ ! -f "$OPENWIFI_STATE/wan.online" ]; then printf '0\n' > "$OPENWIFI_STATE/wan.online"; fi

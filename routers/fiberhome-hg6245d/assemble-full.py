@@ -68,6 +68,8 @@ def main():
     write(lib / "vlan.sh", '#!/bin/sh\nvlan_add() { return 1; }\nvlan_remove() { return 1; }\n')
     shutil.copyfile(COMPAT / "jsonfilter", lib / "bin/jsonfilter")
     shutil.copyfile(COMPAT / "jsonfilter.awk", lib / "bin/jsonfilter.awk")
+    shutil.copyfile(COMPAT / "migrate-config.sh", lib / "migrate-config.sh")
+    shutil.copyfile(COMPAT / "config.previous-default.json", config / "config.previous-default.json")
     shutil.copyfile(COMPAT / "curl", lib / "bin/curl")
     if (COMPAT / "usign").is_file():
         shutil.copyfile(COMPAT / "usign", lib / "bin/usign")
@@ -87,7 +89,7 @@ def main():
         for name in ("busybox-armel", "uplink.sh", "uplink-event.sh", "ipv4-lease.awk", "guest-policy.sh"):
             shutil.copyfile(COMPAT / name, uplink / name)
         shutil.copyfile(COMPAT / "full-uplink.sh", TARGET / "uplink.sh")
-        write(config / "uplink.conf", '# Deployment profile. LAN1=WAN, LAN2=Stock Web Updater (192.168.1.1), LAN3-4 + Wi-Fi=Piso WiFi (10.0.0.1).\nOPENWIFI_UPLINK_PORT=lan1\nOPENWIFI_GUEST_MEMBERS="wl0 wl1 eth2.0 eth3.0"\n')
+        write(config / "uplink.conf", '# Deployment profile. LAN1=WAN, LAN2-4 + Wi-Fi=Piso WiFi (10.0.0.1).\nOPENWIFI_UPLINK_PORT=lan1\nOPENWIFI_GUEST_MEMBERS="wl0 wl1 eth1.0 eth2.0 eth3.0"\n')
     agent = (HERE / "custom_system/etc/init.d/openwifi-agent").read_text(encoding="utf-8")
     agent = agent.replace('pidfile=$OPENWIFI_STATE/listener.pid', 'pidfile=${OPENWIFI_PID_FILE:-$OPENWIFI_STATE/listener.pid}')
     agent = agent.replace('"$OPENWIFI_STATE/start.lock"', '"${OPENWIFI_START_LOCK:-$OPENWIFI_STATE/start.lock}"')
