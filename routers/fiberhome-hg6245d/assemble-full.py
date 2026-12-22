@@ -64,6 +64,7 @@ def main():
     shutil.copyfile(COMPAT / "firewall.sh", lib / "firewall.sh")
     shutil.copyfile(COMPAT / "session-worker.sh", lib / "session-worker.sh")
     shutil.copyfile(COMPAT / "shaping.sh", lib / "shaping.sh")
+    shutil.copyfile(COMPAT / "wifi.sh", lib / "wifi.sh")
     write(lib / "watchdog.sh", '#!/bin/sh\nshield_apply() { return 1; }\n')
     write(lib / "vlan.sh", '#!/bin/sh\nvlan_add() { return 1; }\nvlan_remove() { return 1; }\n')
     shutil.copyfile(COMPAT / "jsonfilter", lib / "bin/jsonfilter")

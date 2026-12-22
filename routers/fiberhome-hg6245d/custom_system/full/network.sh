@@ -24,6 +24,9 @@ start_network() {
     if ! /bin/sh -c '. "$1"; . "$2"; shaping_init' sh "$root/usr/lib/openwifi/firewall.sh" "$root/usr/lib/openwifi/shaping.sh"; then
         echo 'Bandwidth limiting is unavailable; timed access can still be tested.'
     fi
+    if [ -r "$root/usr/lib/openwifi/wifi.sh" ]; then
+        OPENWIFI_DIR="$("$service" data-dir)" /bin/sh "$root/usr/lib/openwifi/wifi.sh" || true
+    fi
     management=$(ip -4 addr show dev br0 | awk '$1=="inet" {split($2, a, "/"); print a[1]; exit}')
     [ -n "$management" ] || exit 1
     "$service" stop

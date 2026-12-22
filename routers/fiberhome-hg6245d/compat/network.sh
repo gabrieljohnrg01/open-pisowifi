@@ -24,6 +24,9 @@ start_network() {
     if ! /bin/sh -c '. "$1"; . "$2"; shaping_init' sh "$root/usr/lib/openwifi/firewall.sh" "$root/usr/lib/openwifi/shaping.sh"; then
         echo 'Bandwidth limiting is unavailable; timed access can still be tested.'
     fi
+    if [ -r "$root/usr/lib/openwifi/wifi.sh" ]; then
+        OPENWIFI_DIR="$("$service" data-dir)" /bin/sh "$root/usr/lib/openwifi/wifi.sh" || true
+    fi
     management=$(ip -4 addr show dev br0 | awk '$1=="inet" {split($2, a, "/"); print a[1]; exit}')
     [ -n "$management" ] || exit 1
     "$service" stop
@@ -56,8 +59,9 @@ case "${1:-status}" in
         if [ -r "$profile" ]; then
             read -r port members < "$profile" || exit 1
         else
-            port=lan1
-            members="wl0 wl1 eth2.0 eth3.0"
+            . "$root/etc/openwifi/uplink.conf"
+            port=$OPENWIFI_UPLINK_PORT
+            members=$OPENWIFI_GUEST_MEMBERS
         fi
         # Wait up to 90s on boot for vendor bridge (br0) & Wi-Fi interfaces to attach
         _w=0
@@ -73,6 +77,13 @@ case "${1:-status}" in
         done
         start_network "$port" $members
         ;;
+    defaults)
+        . "$root/etc/openwifi/uplink.conf"
+        umask 077
+        printf '%s %s\n' "$OPENWIFI_UPLINK_PORT" "$OPENWIFI_GUEST_MEMBERS" > "$profile.tmp"
+        mv "$profile.tmp" "$profile"
+        echo 'Firmware network defaults saved for the next startup.'
+        ;;
     status) "$uplink" status; "$guest" status; "$service" guest-status;;
     stop|disable)
         [ "$1" != disable ] || rm -f "$profile"
@@ -82,5 +93,5 @@ case "${1:-status}" in
         if [ -d /var/run/openwifi-guest ]; then "$guest" stop; fi
         "$uplink" stop
         ;;
-    *) echo 'Usage: network.sh start|enable PORT GUEST_INTERFACE...; restore|status|stop|disable' >&2; exit 2;;
+    *) echo 'Usage: network.sh start|enable PORT GUEST_INTERFACE...; restore|defaults|status|stop|disable' >&2; exit 2;;
 esac
