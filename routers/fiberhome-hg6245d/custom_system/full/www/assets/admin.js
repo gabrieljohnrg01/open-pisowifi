@@ -107,11 +107,14 @@
         $('btnActivateOnline').dataset.renew = isLicensed ? '1' : '0';
       }
 
-      // Show Orange Pi GPIO & Check-for-Updates cards only on Orange Pi; show .bin flasher on routers
-      const isOrangePi = (d.platform || 'orangepi') === 'orangepi';
+      // Show Orange Pi GPIO & Check-for-Updates cards only on Orange Pi; show .bin flasher on OpenWrt routers; show stock updater guide on FiberHome
+      const platform = d.platform || 'orangepi';
+      const isOrangePi = platform === 'orangepi';
+      const isFiberhome = platform === 'fiberhome-hg6245d';
       if ($('gpioCard')) $('gpioCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
       if ($('updateCard')) $('updateCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
-      if ($('fwCard')) $('fwCard').classList.toggle('hidden', !isAdmin || isOrangePi);
+      if ($('fwCard')) $('fwCard').classList.toggle('hidden', !isAdmin || isOrangePi || isFiberhome);
+      if ($('fhStockCard')) $('fhStockCard').classList.toggle('hidden', !isAdmin || !isFiberhome);
       if ($('curVersionBadge') && d.version) $('curVersionBadge').textContent = `Build ${d.version}`;
 
       const earn = d.earnings || d.sales || {};
