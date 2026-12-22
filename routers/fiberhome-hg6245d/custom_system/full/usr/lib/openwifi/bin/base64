@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${OPENWIFI_LIB_DIR:?}/uplink/busybox-armel" base64 "$@"

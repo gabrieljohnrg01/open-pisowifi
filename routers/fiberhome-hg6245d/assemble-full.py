@@ -105,6 +105,7 @@ def generate():
     shutil.copyfile(COMPAT / "migrate-config.sh", lib / "migrate-config.sh")
     shutil.copyfile(COMPAT / "config.previous-default.json", config / "config.previous-default.json")
     shutil.copyfile(COMPAT / "curl", lib / "bin/curl")
+    shutil.copyfile(COMPAT / "base64", lib / "bin/base64")
     if (COMPAT / "usign").is_file():
         shutil.copyfile(COMPAT / "usign", lib / "bin/usign")
     ca_bundle = Path(r"C:\Program Files\Git\etc\pki\ca-trust\extracted\pem\tls-ca-bundle.pem")

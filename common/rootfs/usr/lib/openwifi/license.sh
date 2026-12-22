@@ -145,8 +145,8 @@ license_install_raw() {
     [ -r "$LICENSE_PUB" ] || return 2
     command -v usign >/dev/null 2>&1 || return 2
 
-    _tdat="/tmp/openwifi-lic.dat.$$"
-    _tsig="/tmp/openwifi-lic.sig.$$"
+    _tdat="${OPENWIFI_RUN_DIR:-/tmp}/openwifi-lic.dat.$$"
+    _tsig="${OPENWIFI_RUN_DIR:-/tmp}/openwifi-lic.sig.$$"
     printf '%s' "$_dat_txt" > "$_tdat"
     printf '%s' "$_sig_txt" > "$_tsig"
 
@@ -190,8 +190,8 @@ license_install_offline_token() {
     _sig_b64="${_rest#*.}"
     [ -n "$_dat_b64" ] && [ -n "$_sig_b64" ] || return 1
 
-    _tdat="/tmp/openwifi-off.dat.$$"
-    _tsig="/tmp/openwifi-off.sig.$$"
+    _tdat="${OPENWIFI_RUN_DIR:-/tmp}/openwifi-off.dat.$$"
+    _tsig="${OPENWIFI_RUN_DIR:-/tmp}/openwifi-off.sig.$$"
     printf '%s' "$_dat_b64" | base64 -d > "$_tdat" 2>/dev/null || { rm -f "$_tdat" "$_tsig"; return 1; }
     printf '%s' "$_sig_b64" | base64 -d > "$_tsig" 2>/dev/null || { rm -f "$_tdat" "$_tsig"; return 1; }
 

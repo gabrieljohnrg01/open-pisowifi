@@ -52,6 +52,21 @@ else
     if ! ip route add default via "$gateway" dev "$iface" metric 200; then ip addr del "$ip/$prefix" dev "$iface"; exit 1; fi
     printf 'IP=%s\nPREFIX=%s\nGATEWAY=%s\nDNS=%s\n' "$ip" "$prefix" "$gateway" "${dns:-}" > "$state/lease.tmp"
     mv "$state/lease.tmp" "$state/lease"
+    # Ensure router-local DNS (for curl/licensing/NTP) works even if vendor resolv.conf is empty
+    _rc="/etc/resolv.conf"
+    [ -L "$_rc" ] && _rc="$(readlink -f "$_rc" 2>/dev/null || echo "$_rc")"
+    if [ -w "$_rc" ] || [ -w "$(dirname "$_rc")" ]; then
+        {
+            for _d in ${dns:-} "$gateway" 1.1.1.1 8.8.8.8; do
+                case "$_d" in ''|*[!0-9.]*) continue;; esac
+                printf 'nameserver %s\n' "$_d"
+            done
+        } > "${_rc}.opw" 2>/dev/null && mv "${_rc}.opw" "$_rc" 2>/dev/null || rm -f "${_rc}.opw"
+    fi
+    # Sync router clock in background so TLS certificates & license expiry checks succeed
+    if [ "$(date +%s)" -lt 1704067200 ] && [ -x "$here/busybox-armel" ]; then
+        ("$here/busybox-armel" ntpd -n -q -p pool.ntp.org -p time.cloudflare.com >/dev/null 2>&1 || true) </dev/null >/dev/null 2>&1 &
+    fi
 fi
 if ping -c 1 -W 2 -I "$iface" 1.1.1.1 >/dev/null 2>&1; then online 1; else online 0; fi
 printf '%s lease %s via %s, Internet check %s\n' "$port" "$ip" "$gateway" "$(cat "$state/online")"
