@@ -87,8 +87,7 @@ def main():
         for name in ("busybox-armel", "uplink.sh", "uplink-event.sh", "ipv4-lease.awk", "guest-policy.sh"):
             shutil.copyfile(COMPAT / name, uplink / name)
         shutil.copyfile(COMPAT / "full-uplink.sh", TARGET / "uplink.sh")
-        if not (config / "uplink.conf").exists():
-            write(config / "uplink.conf", '# Deployment profile. LAN2 is selectable for testing.\nOPENWIFI_UPLINK_PORT=lan1\nOPENWIFI_GUEST_MEMBERS="wl0 wl1 eth2.0 eth3.0"\n')
+        write(config / "uplink.conf", '# Deployment profile. LAN1 is WAN; all other LAN ports + Wi-Fi are on 10.0.0.1.\nOPENWIFI_UPLINK_PORT=lan1\nOPENWIFI_GUEST_MEMBERS="wl0 wl1 eth1.0 eth2.0 eth3.0"\n')
     agent = (HERE / "custom_system/etc/init.d/openwifi-agent").read_text(encoding="utf-8")
     agent = agent.replace('pidfile=$OPENWIFI_STATE/listener.pid', 'pidfile=${OPENWIFI_PID_FILE:-$OPENWIFI_STATE/listener.pid}')
     agent = agent.replace('"$OPENWIFI_STATE/start.lock"', '"${OPENWIFI_START_LOCK:-$OPENWIFI_STATE/start.lock}"')

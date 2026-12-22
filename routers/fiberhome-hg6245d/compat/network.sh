@@ -57,7 +57,7 @@ case "${1:-status}" in
             read -r port members < "$profile" || exit 1
         else
             port=lan1
-            members="wl0 wl1 eth2.0 eth3.0"
+            members="wl0 wl1 eth1.0 eth2.0 eth3.0"
         fi
         # Wait up to 90s on boot for vendor bridge (br0) & Wi-Fi interfaces to attach
         _w=0

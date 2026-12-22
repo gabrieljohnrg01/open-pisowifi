@@ -14,7 +14,7 @@ load_state() {
     members=$(cat "$state/members")
     IFS= read -r uplink < "$state/uplink"
     for member in $members; do
-        case "$member" in wl0|wl0.1|wl1|wl1.1|eth2.0|eth3.0) ;; *) exit 1;; esac
+        case "$member" in wl0|wl0.1|wl1|wl1.1|eth1.0|eth2.0|eth3.0) ;; *) exit 1;; esac
     done
     case "$uplink" in eth0.0|eth1.0) ;; *) exit 1;; esac
 }
@@ -58,7 +58,7 @@ case "${1:-status}" in
         [ "$#" -gt 0 ] || { echo 'Provide at least one guest interface.' >&2; exit 2; }
         members="$*"
         for member in "$@"; do
-            case "$member" in wl0|wl0.1|wl1|wl1.1|eth2.0|eth3.0) ;; *) echo 'Invalid guest interface.' >&2; exit 2;; esac
+            case "$member" in wl0|wl0.1|wl1|wl1.1|eth1.0|eth2.0|eth3.0) ;; *) echo 'Invalid guest interface.' >&2; exit 2;; esac
             [ -e "/sys/class/net/br0/brif/$member" ] || { echo "$member is not a member of br0." >&2; exit 1; }
         done
         [ ! -d "$state" ] && [ ! -d "/sys/class/net/$bridge" ] || { echo 'Guest test already exists; stop it first.' >&2; exit 1; }
