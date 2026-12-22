@@ -58,6 +58,13 @@ case "${1:-status}" in
     restore)
         if [ -r "$profile" ]; then
             read -r port members < "$profile" || exit 1
+            # Auto-upgrade legacy wl0-only profile so LAN2-4 join 10.0.0.1 automatically
+            if [ "$port $members" = "lan1 wl0 wl1" ] && [ -r "$root/etc/openwifi/uplink.conf" ]; then
+                . "$root/etc/openwifi/uplink.conf"
+                port=$OPENWIFI_UPLINK_PORT
+                members=$OPENWIFI_GUEST_MEMBERS
+                printf '%s %s\n' "$port" "$members" > "$profile.tmp" && mv "$profile.tmp" "$profile"
+            fi
         else
             . "$root/etc/openwifi/uplink.conf"
             port=$OPENWIFI_UPLINK_PORT

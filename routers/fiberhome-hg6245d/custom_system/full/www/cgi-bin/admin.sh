@@ -63,6 +63,22 @@ if [ "$REQUEST_METHOD" = "POST" ] && [ "${CONTENT_LENGTH:-0}" -gt 0 ]; then
 fi
 
 case "$ACTION" in
+  local-upgrade-open)
+    require_admin
+    [ "$REQUEST_METHOD" = POST ] || json_reply "405 Method Not Allowed" '{"error":"POST required"}'
+    . "$OPENWIFI_LIB_DIR/local-upgrade.sh"
+    _management="$(upgrade_open "${REMOTE_ADDR:-}")" || json_reply "503 Service Unavailable" '{"error":"Stock management access is unavailable"}'
+    _temporary=false
+    fw_valid_ip "${REMOTE_ADDR:-}" && _temporary=true
+    json_reply "200 OK" "{\"url\":\"http://${_management}/management/update.asp\",\"home\":\"http://${_management}/\",\"seconds\":${UPGRADE_WINDOW_SECONDS},\"temporary\":${_temporary}}"
+    ;;
+  local-upgrade-close)
+    require_admin
+    [ "$REQUEST_METHOD" = POST ] || json_reply "405 Method Not Allowed" '{"error":"POST required"}'
+    . "$OPENWIFI_LIB_DIR/local-upgrade.sh"
+    upgrade_close || json_reply "503 Service Unavailable" '{"error":"Unable to close the maintenance window"}'
+    json_reply "200 OK" '{"ok":true}'
+    ;;
   overview|"")
     # Build sessions JSON array
     _sess_json="["

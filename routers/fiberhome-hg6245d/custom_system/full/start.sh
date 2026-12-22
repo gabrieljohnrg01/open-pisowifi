@@ -31,6 +31,9 @@ initialize() {
         /bin/sh "$root/usr/lib/openwifi/migrate-config.sh" "$root" "$OPENWIFI_DIR"
     )
     cp "$root/etc/openwifi/platform" "$OPENWIFI_DIR/platform"
+    if [ -r "$root/etc/openwifi/version" ]; then
+        cmp -s "$root/etc/openwifi/version" "$OPENWIFI_DIR/version" || cp "$root/etc/openwifi/version" "$OPENWIFI_DIR/version"
+    fi
     cmp -s "$root/etc/openwifi/license.pub" "$OPENWIFI_DIR/license.pub" || cp "$root/etc/openwifi/license.pub" "$OPENWIFI_DIR/license.pub"
     if [ -r /var/run/openwifi-uplink/online ]; then cp /var/run/openwifi-uplink/online "$OPENWIFI_STATE/wan.online"; elif [ ! -f "$OPENWIFI_STATE/wan.online" ]; then printf '0\n' > "$OPENWIFI_STATE/wan.online"; fi
     [ -f "$OPENWIFI_STATE/coinbox.online" ] || printf '0\n' > "$OPENWIFI_STATE/coinbox.online"

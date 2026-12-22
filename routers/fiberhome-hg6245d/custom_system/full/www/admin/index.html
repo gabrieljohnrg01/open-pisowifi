@@ -4,21 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OpenPisoWiFi Admin</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
-  <link rel="stylesheet" href="/assets/portal.css">
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg?v=6859788bba7e">
+  <link rel="stylesheet" href="/assets/portal.css?v=127ede1f7c57">
 </head>
 <body>
   <main class="container container-wide">
 <p id="rp2725Bandwidth" role="status" hidden>Bandwidth control is unavailable on this firmware.</p>
+<p id="rp2725BuildVersion" class="card-sub" hidden></p>
     <header class="header">
       <div class="brand">
-        <img src="/assets/logo.svg" alt="Open-PisoWiFi" class="brand-icon">
+        <img src="/assets/logo.svg?v=6859788bba7e" alt="Open-PisoWiFi" class="brand-icon">
         <div class="brand-text">
           <h1>OpenPisoWiFi <span class="accent-italic" id="roleTitle">Admin</span></h1>
           <p class="brand-sub brand-sub-clean">Manage &bull; Monitor &bull; Control</p>
         </div>
       </div>
       <div class="header-actions">
+<a id="fhUpgradeShortcut" href="#fhStockCard" class="btn btn-sm hidden">Local Upgrade</a>
         <span id="roleBadge" class="badge badge-on hidden">Admin</span>
         <button id="btnLogout" class="btn btn-danger btn-sm hidden">Logout</button>
         <a href="/" class="btn btn-portal-link">
@@ -615,23 +617,24 @@
       <section id="fhStockCard" class="card hidden" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
-            <div class="card-icon blue">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
-                <rect x="4" y="4" width="16" height="16" rx="2"/>
-                <rect x="9" y="9" width="6" height="6"/>
-                <path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/>
-              </svg>
+            <div class="card-icon blue" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 16V8m-3 3 3-3 3 3"/></svg>
             </div>
             <div>
-              <h2>Stock Web Updater &amp; Rollback</h2>
-              <p class="card-sub">Restore stock firmware or manage FiberHome Wi-Fi settings via the built-in stock updater</p>
+              <h2>Local Upgrade</h2>
+              <p class="card-sub">Upload an HG6245D firmware BIN using the built-in FiberHome updater.</p>
             </div>
           </div>
         </div>
-        <p class="card-sub" style="margin:0;line-height:1.6;">
-          <strong>Ports:</strong> LAN 1 = WAN (ISP) &bull; LAN 2–4 &amp; Wi-Fi = Piso WiFi (10.0.0.1).
-          <br>To restore stock FiberHome firmware, use FiberHome's built-in recovery/stock web updater.
-        </p>
+        <div class="header-actions">
+          <button id="btnLocalUpgrade" class="btn btn-primary btn-sm" type="button">Open Local Upgrade</button>
+          <button id="btnLocalUpgradeClose" class="btn btn-sm hidden" type="button">Close access</button>
+        </div>
+        <p id="localUpgradeMessage" class="msg" role="status"></p>
+        <div id="localUpgradeLinks" class="hidden">
+          <p><a id="localUpgradePage" class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer">Continue to firmware upload</a></p>
+          <p class="card-sub">If prompted, sign in using your FiberHome management account. <a id="localUpgradeHome" target="_blank" rel="noopener noreferrer">Stock management login</a></p>
+        </div>
       </section>
 
       <section id="licenseCard" class="card">
@@ -671,6 +674,6 @@
       </section>
     </div>
   </main>
-  <script src="/assets/admin.js"></script>
+  <script src="/assets/admin.js?v=e9ece6d6536a"></script>
 </body>
 </html>

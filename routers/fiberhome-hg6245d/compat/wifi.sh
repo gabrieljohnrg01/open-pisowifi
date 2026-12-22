@@ -27,13 +27,17 @@ apply_iface() {
     [ -d "/sys/class/net/$iface" ] || return 0
 
     if command -v wl >/dev/null 2>&1; then
-        wl -i "$iface" down >/dev/null 2>&1 || true
+        # Broadcom wl requires the radio to be UP when applying ssid.
+        wl -i "$iface" bss down >/dev/null 2>&1 || true
         wl -i "$iface" wsec 0 >/dev/null 2>&1 || true
         wl -i "$iface" wpa_auth 0 >/dev/null 2>&1 || true
         wl -i "$iface" auth 0 >/dev/null 2>&1 || true
-        wl -i "$iface" ssid "$ssid" >/dev/null 2>&1 || true
+        wl -i "$iface" closed 0 >/dev/null 2>&1 || true
         wl -i "$iface" up >/dev/null 2>&1 || true
-        echo "Wi-Fi [$iface] set via wl -> $ssid (OPEN)"
+        wl -i "$iface" bss up >/dev/null 2>&1 || true
+        wl -i "$iface" ssid "$ssid" >/dev/null 2>&1 || true
+        actual=$(wl -i "$iface" ssid 2>/dev/null | tr '\n' ' ')
+        echo "Wi-Fi [$iface] set via wl -> $ssid (OPEN) | actual: $actual"
         return 0
     fi
 
@@ -59,3 +63,8 @@ apply_iface() {
 BASE=$(get_base_ssid)
 apply_iface wl0 "$BASE"
 apply_iface wl1 "${BASE} 5G"
+
+# Re-apply once after 15s in case vendor startup daemon overwrites SSID late in boot
+if [ "${1:-}" != "--once" ]; then
+    (sleep 15; /bin/sh "$0" --once >> /var/custom_boot.log 2>&1) </dev/null >/dev/null 2>&1 &
+fi

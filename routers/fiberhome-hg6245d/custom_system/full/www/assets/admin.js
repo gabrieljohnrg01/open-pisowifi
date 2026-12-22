@@ -39,7 +39,9 @@
     try {
       const d = await adminApi('overview');
       $('rp2725Bandwidth').hidden = d.bandwidth_enforced !== false;
+      if ($('rp2725BuildVersion') && d.version) { $('rp2725BuildVersion').textContent = `Build ${d.version}`; $('rp2725BuildVersion').hidden = false; }
       const isAdmin = (d.role || 'admin') === 'admin';
+      if ($('fhUpgradeShortcut')) $('fhUpgradeShortcut').classList.toggle('hidden', d.role !== 'admin');
       $('loginCard').classList.add('hidden');
       $('dash').classList.remove('hidden');
 
@@ -109,12 +111,12 @@
 
       // Show Orange Pi GPIO & Check-for-Updates cards only on Orange Pi; show .bin flasher on OpenWrt routers; show stock updater guide on FiberHome
       const platform = d.platform || 'orangepi';
-      const isOrangePi = platform === 'orangepi';
-      const isFiberhome = platform === 'fiberhome-hg6245d';
+      const isOrangePi = false;
+      const isFiberhome = true;
       if ($('gpioCard')) $('gpioCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
       if ($('updateCard')) $('updateCard').classList.toggle('hidden', !isAdmin || !isOrangePi);
       if ($('fwCard')) $('fwCard').classList.toggle('hidden', !isAdmin || isOrangePi || isFiberhome);
-      if ($('fhStockCard')) $('fhStockCard').classList.toggle('hidden', !isAdmin || !isFiberhome);
+      if ($('fhStockCard')) $('fhStockCard').classList.toggle('hidden', d.role !== 'admin');
       if ($('curVersionBadge') && d.version) $('curVersionBadge').textContent = `Build ${d.version}`;
 
       const earn = d.earnings || d.sales || {};
@@ -192,6 +194,7 @@
       $('loginMsg').textContent = e.message;
       $('loginCard').classList.remove('hidden');
       $('dash').classList.add('hidden');
+      if ($('fhUpgradeShortcut')) $('fhUpgradeShortcut').classList.add('hidden');
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     }
   }
@@ -221,6 +224,7 @@
     $('roleBadge').classList.add('hidden');
     $('btnLogout').classList.add('hidden');
     $('dash').classList.add('hidden');
+      if ($('fhUpgradeShortcut')) $('fhUpgradeShortcut').classList.add('hidden');
     $('loginCard').classList.remove('hidden');
   });
 
@@ -565,6 +569,40 @@
       } catch (_) {}
     }
   });
+
+  if ($('btnLocalUpgrade')) {
+    const message = $('localUpgradeMessage');
+    const links = $('localUpgradeLinks');
+    const close = $('btnLocalUpgradeClose');
+    $('btnLocalUpgrade').addEventListener('click', async () => {
+      $('btnLocalUpgrade').disabled = true;
+      message.textContent = 'Opening FiberHome management access?';
+      try {
+        const result = await adminApi('local-upgrade-open', 'POST', {});
+        $('localUpgradePage').href = result.url;
+        $('localUpgradeHome').href = result.home;
+        links.classList.remove('hidden');
+        close.classList.toggle('hidden', !result.temporary);
+        message.textContent = result.temporary
+          ? 'Guest management access expires in 15 minutes. Choose the BIN in the native updater.'
+          : 'Choose the BIN in the native updater.';
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        $('btnLocalUpgrade').disabled = false;
+      }
+    });
+    close.addEventListener('click', async () => {
+      try {
+        await adminApi('local-upgrade-close', 'POST', {});
+        links.classList.add('hidden');
+        close.classList.add('hidden');
+        message.textContent = 'Temporary management access closed.';
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  }
 
   if (token) loadDashboard();
 })();

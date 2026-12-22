@@ -8,6 +8,7 @@ export PATH="$OPENWIFI_LIB_DIR/bin:$PATH"
 . "$OPENWIFI_LIB_DIR/store.sh"
 . "$OPENWIFI_LIB_DIR/firewall.sh"
 . "$OPENWIFI_LIB_DIR/shaping.sh"
+. "$OPENWIFI_LIB_DIR/local-upgrade.sh"
 store_init
 
 fail_closed() {
@@ -18,6 +19,7 @@ fail_closed() {
 
 tick() {
     fw_ready || fail_closed
+    upgrade_expire || fail_closed
     local now file mac current rem live used auth ip
     now=$(now_ts)
     # Update WAN and ESP8266 coinbox online indicators

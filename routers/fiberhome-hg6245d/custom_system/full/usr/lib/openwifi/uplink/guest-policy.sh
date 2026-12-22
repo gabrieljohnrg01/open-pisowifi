@@ -45,7 +45,7 @@ cleanup() {
         if [ ! -e "/sys/class/net/br0/brif/$member" ]; then brctl addif br0 "$member"; fi
     done
     if [ -d "/sys/class/net/$bridge" ]; then ip link set "$bridge" down; brctl delbr "$bridge"; fi
-    rm -f "$state/dhcp.pid" "$state/leases" "$state/udhcpd.conf" "$state/dhcp.log" "$state/forwarding" "$state/members" "$state/uplink" "$state/dns" "$state/ready" "$state/shaping.ready"
+    rm -f "$state/dhcp.pid" "$state/leases" "$state/udhcpd.conf" "$state/dhcp.log" "$state/forwarding" "$state/members" "$state/uplink" "$state/dns" "$state/ready" "$state/shaping.ready" "$state/local-upgrade"
     rm -f "$state/auth/"*
     rmdir "$state/auth" 2>/dev/null
     rmdir "$state" 2>/dev/null
