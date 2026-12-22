@@ -32,6 +32,7 @@ fw_remove_rules() {
     iptables -D OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
     iptables -D OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j RETURN 2>/dev/null || true
     iptables -t nat -D OPWR_REDIRECT -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
+    iptables -t nat -D OPWR_DNS -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
 }
 
 fw_block_mac() {
@@ -75,6 +76,7 @@ fw_allow_mac() {
     if iptables -I OPWR_OUT 1 -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j RETURN &&
         iptables -I OPWR_IN 1 -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j RETURN &&
         iptables -t nat -I OPWR_REDIRECT 1 -s "$ip" -m mac --mac-source "$mac" -j RETURN &&
+        (iptables -t nat -I OPWR_DNS 1 -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true) &&
         printf '%s\n' "$ip" > "$file"; then return 0; fi
     fw_remove_rules "$mac" "$ip" "$uplink"
     rm -f "$file"

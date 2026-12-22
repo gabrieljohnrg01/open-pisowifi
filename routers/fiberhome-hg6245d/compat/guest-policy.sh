@@ -27,25 +27,30 @@ cleanup() {
         case "$pid" in ''|*[!0-9]*|0|1) ;; *)
             if [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$here/busybox-armel" ]; then kill "$pid"; fi;; esac
     fi
+    if [ -r "$state/dns.pid" ]; then
+        read -r pid < "$state/dns.pid"
+        case "$pid" in ''|*[!0-9]*|0|1) ;; *) kill "$pid" 2>/dev/null || true;; esac
+    fi
     if [ -r "$state/forwarding" ]; then cat "$state/forwarding" > /proc/sys/net/ipv4/ip_forward; fi
     iptables -D INPUT -i "$bridge" -j OPWR_LOCAL 2>/dev/null
     iptables -D FORWARD -i "$bridge" -j OPWR_OUT 2>/dev/null
     iptables -D FORWARD -o "$bridge" -j OPWR_IN 2>/dev/null
     iptables -t nat -D PREROUTING -i "$bridge" -d "$address" -p tcp --dport 80 -j REDIRECT --to-ports "$portal_port" 2>/dev/null
     iptables -t nat -D PREROUTING -i "$bridge" -p tcp --dport 80 -j OPWR_REDIRECT 2>/dev/null
+    iptables -t nat -D PREROUTING -i "$bridge" -p udp --dport 53 -j OPWR_DNS 2>/dev/null
     iptables -t nat -D POSTROUTING -s "$subnet" -o "$uplink" -j OPWR_POST 2>/dev/null
     ip6tables -D INPUT -i "$bridge" -j OPWR6_DROP 2>/dev/null
     ip6tables -D FORWARD -i "$bridge" -j OPWR6_DROP 2>/dev/null
     ip6tables -D FORWARD -o "$bridge" -j OPWR6_DROP 2>/dev/null
     for chain in OPWR_LOCAL OPWR_OUT OPWR_IN; do iptables -F "$chain" 2>/dev/null; iptables -X "$chain" 2>/dev/null; done
-    for chain in OPWR_REDIRECT OPWR_POST; do iptables -t nat -F "$chain" 2>/dev/null; iptables -t nat -X "$chain" 2>/dev/null; done
+    for chain in OPWR_REDIRECT OPWR_DNS OPWR_POST; do iptables -t nat -F "$chain" 2>/dev/null; iptables -t nat -X "$chain" 2>/dev/null; done
     ip6tables -F OPWR6_DROP 2>/dev/null; ip6tables -X OPWR6_DROP 2>/dev/null
     for member in $members; do
         if [ -e "/sys/class/net/$bridge/brif/$member" ]; then brctl delif "$bridge" "$member"; fi
         if [ ! -e "/sys/class/net/br0/brif/$member" ]; then brctl addif br0 "$member"; fi
     done
     if [ -d "/sys/class/net/$bridge" ]; then ip link set "$bridge" down; brctl delbr "$bridge"; fi
-    rm -f "$state/dhcp.pid" "$state/leases" "$state/udhcpd.conf" "$state/dhcp.log" "$state/forwarding" "$state/members" "$state/uplink" "$state/dns" "$state/ready" "$state/shaping.ready"
+    rm -f "$state/dhcp.pid" "$state/dns.pid" "$state/leases" "$state/udhcpd.conf" "$state/dhcp.log" "$state/forwarding" "$state/members" "$state/uplink" "$state/dns" "$state/ready" "$state/shaping.ready" "$state/local-upgrade"
     rm -f "$state/auth/"*
     rmdir "$state/auth" 2>/dev/null
     rmdir "$state" 2>/dev/null
@@ -73,7 +78,7 @@ case "${1:-status}" in
         existing=$(ip -4 addr show | awk '$1=="inet" {printf "%s%s", sep, $2; sep=" "}')
         awk -v ip=10.0.0.2 -v mask=255.255.255.0 -v gateway=10.0.0.1 -v lan="$existing" -f "$here/ipv4-lease.awk" >/dev/null || { echo 'Guest network overlaps an existing interface.' >&2; exit 1; }
         for chain in OPWR_LOCAL OPWR_OUT OPWR_IN; do if iptables -S "$chain" >/dev/null 2>&1; then exit 1; fi; done
-        for chain in OPWR_REDIRECT OPWR_POST; do if iptables -t nat -S "$chain" >/dev/null 2>&1; then exit 1; fi; done
+        for chain in OPWR_REDIRECT OPWR_DNS OPWR_POST; do if iptables -t nat -S "$chain" >/dev/null 2>&1; then exit 1; fi; done
         if ip6tables -S OPWR6_DROP >/dev/null 2>&1; then exit 1; fi
         mkdir "$state"
         printf '%s\n' "$members" > "$state/members"
@@ -95,6 +100,7 @@ case "${1:-status}" in
         iptables -A OPWR_LOCAL -p udp --dport 67 -j ACCEPT
         iptables -A OPWR_LOCAL -d "$address" -p tcp --dport "$portal_port" -j ACCEPT
         iptables -A OPWR_LOCAL -d "$address" -p tcp --dport 9000 -j ACCEPT
+        iptables -A OPWR_LOCAL -d "$address" -p udp --dport 5353 -j ACCEPT
         iptables -A OPWR_LOCAL -d "$address" -p icmp --icmp-type echo-request -j ACCEPT
         iptables -A OPWR_LOCAL -j DROP
         iptables -I FORWARD 1 -i "$bridge" -j OPWR_OUT
@@ -112,6 +118,9 @@ case "${1:-status}" in
         iptables -t nat -A OPWR_REDIRECT -p tcp -j REDIRECT --to-ports "$portal_port"
         iptables -t nat -I PREROUTING 1 -i "$bridge" -p tcp --dport 80 -j OPWR_REDIRECT
         iptables -t nat -I PREROUTING 1 -i "$bridge" -d "$address" -p tcp --dport 80 -j REDIRECT --to-ports "$portal_port"
+        iptables -t nat -N OPWR_DNS
+        iptables -t nat -A OPWR_DNS -p udp -j REDIRECT --to-ports 5353
+        iptables -t nat -I PREROUTING 1 -i "$bridge" -p udp --dport 53 -j OPWR_DNS
         brctl addbr "$bridge"
         ip addr add "$address/24" dev "$bridge"
         ip link set "$bridge" up
@@ -127,7 +136,7 @@ interface $bridge
 option subnet 255.255.255.0
 option router $address
 option dns $dns
-option 114 687474703a2f2f31302e302e302e312f6367692d62696e2f636170706f7274
+option 0x72 687474703a2f2f31302e302e302e312f6367692d62696e2f636170706f7274
 option lease 600
 lease_file $state/leases
 pidfile $state/dhcp.pid
@@ -135,6 +144,10 @@ EOF
         "$here/busybox-armel" udhcpd -f "$state/udhcpd.conf" </dev/null > "$state/dhcp.log" 2>&1 &
         pid=$!
         printf '%s\n' "$pid" > "$state/dhcp.pid"
+        if [ -x "$here/captive-dns-armv7" ]; then
+            "$here/captive-dns-armv7" "$address" 5353 "$address" </dev/null >/dev/null 2>&1 &
+            printf '%s\n' "$!" > "$state/dns.pid"
+        fi
         sleep 1
         kill -0 "$pid"
         printf '1\n' > /proc/sys/net/ipv4/ip_forward
