@@ -89,12 +89,12 @@ case "${1:-status}" in
         trap cleanup EXIT
         # Guest forwarding is denied by default, except DNS to the upstream resolver.
         iptables -N OPWR_OUT
-        iptables -A OPWR_OUT -o "$uplink" -p udp --dport 53 -j RETURN
-        iptables -A OPWR_OUT -o "$uplink" -p tcp --dport 53 -j RETURN
+        iptables -A OPWR_OUT -o "$uplink" -p udp --dport 53 -j ACCEPT
+        iptables -A OPWR_OUT -o "$uplink" -p tcp --dport 53 -j ACCEPT
         iptables -A OPWR_OUT -j DROP
         iptables -N OPWR_IN
-        iptables -A OPWR_IN -i "$uplink" -p udp --sport 53 -m state --state ESTABLISHED -j RETURN
-        iptables -A OPWR_IN -i "$uplink" -p tcp --sport 53 -m state --state ESTABLISHED -j RETURN
+        iptables -A OPWR_IN -i "$uplink" -p udp --sport 53 -m state --state ESTABLISHED -j ACCEPT
+        iptables -A OPWR_IN -i "$uplink" -p tcp --sport 53 -m state --state ESTABLISHED -j ACCEPT
         iptables -A OPWR_IN -j DROP
         iptables -N OPWR_LOCAL
         iptables -A OPWR_LOCAL -p udp --dport 67 -j ACCEPT
@@ -151,6 +151,9 @@ EOF
         sleep 1
         kill -0 "$pid"
         printf '1\n' > /proc/sys/net/ipv4/ip_forward
+        for _rp in /proc/sys/net/ipv4/conf/all/rp_filter /proc/sys/net/ipv4/conf/default/rp_filter "/proc/sys/net/ipv4/conf/$bridge/rp_filter" "/proc/sys/net/ipv4/conf/$uplink/rp_filter"; do
+            [ -w "$_rp" ] && printf '0\n' > "$_rp" 2>/dev/null || true
+        done
         : > "$state/ready"
         trap - EXIT
         echo "Guest bridge $bridge: $address/24, members $members, uplink $uplink"

@@ -29,8 +29,8 @@ fw_guest_ip() {
 
 fw_remove_rules() {
     local mac=$1 ip=$2 uplink=$3
-    iptables -D OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
-    iptables -D OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j RETURN 2>/dev/null || true
+    iptables -D OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j ACCEPT 2>/dev/null || true
+    iptables -D OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
     iptables -t nat -D OPWR_REDIRECT -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
     iptables -t nat -D OPWR_DNS -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
 }
@@ -45,8 +45,8 @@ fw_block_mac() {
     [ -r "$RP_GUEST_STATE/uplink" ] || return 1
     IFS= read -r uplink < "$RP_GUEST_STATE/uplink"
     fw_remove_rules "$mac" "$ip" "$uplink"
-    if iptables -C OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null ||
-        iptables -C OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j RETURN 2>/dev/null ||
+    if iptables -C OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j ACCEPT 2>/dev/null ||
+        iptables -C OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j ACCEPT 2>/dev/null ||
         iptables -t nat -C OPWR_REDIRECT -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null; then return 1; fi
     rm -f "$file"
 }
@@ -63,8 +63,8 @@ fw_allow_mac() {
     file=$(fw_auth_file "$mac")
     if [ -r "$file" ]; then
         IFS= read -r old < "$file"
-        if [ "$old" = "$ip" ] && iptables -C OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j RETURN >/dev/null 2>&1 &&
-            iptables -C OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j RETURN >/dev/null 2>&1 &&
+        if [ "$old" = "$ip" ] && iptables -C OPWR_OUT -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j ACCEPT >/dev/null 2>&1 &&
+            iptables -C OPWR_IN -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j ACCEPT >/dev/null 2>&1 &&
             iptables -t nat -C OPWR_REDIRECT -s "$ip" -m mac --mac-source "$mac" -j RETURN >/dev/null 2>&1; then return 0; fi
         fw_block_mac "$mac" "$old" || return 1
     fi
@@ -73,8 +73,8 @@ fw_allow_mac() {
         [ -f "$old" ] || continue
         if grep -qxF "$ip" "$old"; then return 1; fi
     done
-    if iptables -I OPWR_OUT 1 -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j RETURN &&
-        iptables -I OPWR_IN 1 -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j RETURN &&
+    if iptables -I OPWR_OUT 1 -o "$uplink" -s "$ip" -m mac --mac-source "$mac" -j ACCEPT &&
+        iptables -I OPWR_IN 1 -i "$uplink" -d "$ip" -m state --state ESTABLISHED,RELATED -j ACCEPT &&
         iptables -t nat -I OPWR_REDIRECT 1 -s "$ip" -m mac --mac-source "$mac" -j RETURN &&
         (iptables -t nat -I OPWR_DNS 1 -s "$ip" -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true) &&
         printf '%s\n' "$ip" > "$file"; then return 0; fi
@@ -90,7 +90,7 @@ fw_mac_bytes() {
     [ -r "$file" ] || { echo 0; return; }
     IFS= read -r ip < "$file"
     { iptables -L OPWR_OUT -n -v -x 2>/dev/null; iptables -L OPWR_IN -n -v -x 2>/dev/null; } |
-        awk -v mac="$mac" -v ip="$ip" '$3=="RETURN" && (($8==ip || $8==ip "/32") && index(tolower($0),tolower(mac)) || $9==ip || $9==ip "/32") {total+=$2} END {printf "%.0f\n",total}'
+        awk -v mac="$mac" -v ip="$ip" '$3=="ACCEPT" && (($8==ip || $8==ip "/32") && index(tolower($0),tolower(mac)) || $9==ip || $9==ip "/32") {total+=$2} END {printf "%.0f\n",total}'
 }
 fw_set_antitether() {
     local en=$1
