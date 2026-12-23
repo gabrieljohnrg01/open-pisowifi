@@ -362,8 +362,11 @@ EOF
     [ -f /etc/openwifi/platform ] && _plat="$(tr -cd 'a-z0-9-' < /etc/openwifi/platform)"
     _api_url="$(license_api_url)"
     _req_json="{\"license_key\":\"${_lkey}\",\"hw_id\":\"${_hwid}\",\"platform\":\"${_plat}\"}"
-    _resp="$(curl -sS --max-time 12 -H 'Content-Type: application/json' -d "$_req_json" "${_api_url}/api/v1/activate-key" 2>/dev/null)"
-    [ -n "$_resp" ] || json_reply "503 Service Unavailable" '{"error":"Unable to reach license server (check WAN internet)"}'
+    _cerr_file="${RUN_DIR:-/tmp}/curl.err.$$"
+    _resp="$(curl -sS --max-time 12 -H 'Content-Type: application/json' -d "$_req_json" "${_api_url}/api/v1/activate-key" 2>"$_cerr_file")"
+    _cerr="$(tr -cd 'A-Za-z0-9 .,:;()/_+-' < "$_cerr_file" 2>/dev/null | cut -c1-120)"
+    rm -f "$_cerr_file"
+    [ -n "$_resp" ] || json_reply "503 Service Unavailable" "{\"error\":\"Unable to reach license server${_cerr:+: $_cerr}\"}"
     _ok="$(printf '%s\n' "$_resp" | jsonfilter -e '@.ok' 2>/dev/null)"
     if [ "$_ok" != "true" ]; then
         _err="$(printf '%s\n' "$_resp" | jsonfilter -e '@.error' 2>/dev/null | tr -cd 'A-Za-z0-9 .,:;()/_+-')"

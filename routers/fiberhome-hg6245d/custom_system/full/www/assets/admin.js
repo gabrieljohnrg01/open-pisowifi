@@ -368,20 +368,43 @@
     $('btnActivateOnline').addEventListener('click', async () => {
       const btn = $('btnActivateOnline');
       const msg = $('licMsg');
-      const license_key = $('licKeyInput') ? $('licKeyInput').value.trim() : '';
-      if (!/^opw-.{11}$/.test(license_key)) {
+      const val = $('licKeyInput') ? $('licKeyInput').value.trim() : '';
+      const isOfflineTok = /^OPW1\.[^.\s]+\.[^.\s]+$/.test(val);
+      const isKey = /^opw-.{11}$/.test(val);
+      if (!isOfflineTok && !isKey) {
         msg.className = 'msg err';
-        msg.textContent = 'Enter a valid License Key starting with opw- (15 characters total).';
+        msg.textContent = 'Enter a valid License Key (opw-...) or Offline Token (OPW1....).';
         return;
       }
       btn.disabled = true;
       msg.className = 'msg';
-      msg.textContent = 'Activating yearly license key...';
+      msg.textContent = isOfflineTok ? 'Verifying Ed25519 offline token...' : 'Activating yearly license key...';
       try {
-        await adminApi('license-activate', 'POST', { license_key });
+        if (isOfflineTok) {
+          await adminApi('license-install-offline', 'POST', { token: val });
+        } else {
+          try {
+            await adminApi('license-activate', 'POST', { license_key: val });
+          } catch (routerErr) {
+            if (!/Unable to reach license server/i.test(routerErr.message || '')) throw routerErr;
+            // Fallback: try activating directly from the browser (modern TLS) and install signed OPW1 token offline
+            msg.textContent = 'Router TLS unavailable — trying browser activation...';
+            const hwId = ($('btnCopyHwid') && $('btnCopyHwid').dataset.copy) || '';
+            const cRes = await fetch('https://open-pisowifi-license.gabrieljohnrg01.workers.dev/api/v1/activate-key', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ license_key: val, hw_id: hwId, platform: 'router' }),
+            });
+            const cData = await cRes.json().catch(() => ({}));
+            if (!cRes.ok || !cData.ok || !cData.offline_token) {
+              throw new Error(cData.error || routerErr.message);
+            }
+            await adminApi('license-install-offline', 'POST', { token: cData.offline_token });
+          }
+        }
         if ($('licKeyInput')) $('licKeyInput').value = '';
         msg.className = 'msg';
-        msg.textContent = '✓ License key activated! Yearly subscription is now active.';
+        msg.textContent = '✓ License activated! Yearly subscription is now active.';
         loadDashboard();
       } catch (e) {
         msg.className = 'msg err';

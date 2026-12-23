@@ -408,6 +408,7 @@
                 <td>${k.expires_at ? fmtDate(k.expires_at) : '-'}</td>
                 <td style="display:flex;gap:6px;">
                   <button class="btn btn-ghost btn-sm" data-copy="${k.key_code}">Copy Key</button>
+                  <button class="btn btn-primary btn-sm" data-offline-key="${k.key_code}" data-offline-hw="${k.hw_id || ''}">Offline Token</button>
                   ${k.hw_id ? `<button class="btn btn-red btn-sm" data-unbind-key="${k.key_code}" data-unbind-hw="${k.hw_id}">Unbind</button>` : ''}
                   ${k.hw_id ? `<button class="btn btn-green btn-sm" data-renew-key="${k.key_code}">Renew +1 Year</button>` : ''}
                 </td>
@@ -620,6 +621,27 @@
         const devBtn = e.target.closest('[data-dev-act]');
         if (devBtn) {
           await activateDevice(devBtn.dataset.devAct, devBtn.dataset.devRenew === '1');
+          return;
+        }
+        const offBtn = e.target.closest('[data-offline-key]');
+        if (offBtn) {
+          const kc = offBtn.dataset.offlineKey;
+          const existingHw = offBtn.dataset.offlineHw || '';
+          const hw = (existingHw || prompt(`Enter router Hardware ID (e.g. OPW-3B3E-E90D-1AEC) to generate an offline token for ${kc}:`, '') || '').trim().toUpperCase();
+          if (!hw) return;
+          $('devMsg').className = 'msg';
+          $('devMsg').textContent = `Generating signed offline token for ${hw}...`;
+          try {
+            const r = await api('/api/v1/activate-key', 'POST', { license_key: kc, hw_id: hw, platform: 'router' });
+            if (r.offline_token) {
+              try { await navigator.clipboard.writeText(r.offline_token); } catch (_) {}
+              $('devMsg').innerHTML = `✓ Offline token ready &amp; copied! Paste this into <code>http://10.0.0.1/admin</code>:<br><code style="word-break:break-all;font-size:.75rem;">${r.offline_token}</code>`;
+              await loadOperator();
+            }
+          } catch (err) {
+            $('devMsg').className = 'msg err';
+            $('devMsg').textContent = err.message;
+          }
           return;
         }
         const unbindBtn = e.target.closest('[data-unbind-key]');
