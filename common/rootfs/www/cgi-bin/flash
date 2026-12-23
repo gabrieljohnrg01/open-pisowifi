@@ -29,7 +29,6 @@ fi
 if [ "$AUTH_OK" -ne 1 ]; then
     json_reply "401 Unauthorized" '{"error":"Admin authentication required"}'
 fi
-license_is_valid || json_reply "402 Payment Required" '{"error":"License required — activate this device in License Settings to flash firmware"}'
 
 [ "$REQUEST_METHOD" = "POST" ] || json_reply "405 Method Not Allowed" '{"error":"POST required"}'
 [ "${CONTENT_LENGTH:-0}" -gt 1048576 ] || json_reply "400 Bad Request" '{"error":"Firmware file too small"}'

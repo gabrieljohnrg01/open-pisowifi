@@ -176,13 +176,13 @@
         });
       }
 
-      // Enforce Read-Only UI state across all dashboard controls except License Card, Check-Updates, and Copy chips
+      // Enforce Read-Only UI state across dashboard controls except License, Firmware/Stock Updater, Check-Updates, and Copy chips
       document.querySelectorAll('#dash button, #dash input, #dash select').forEach((el) => {
-        if (el.closest('#licenseCard') || el.id === 'btnCheckUpdate' || el.dataset.copy) return;
+        if (el.closest('#licenseCard') || el.closest('#fwCard') || el.closest('#fhStockCard') || el.id === 'btnCheckUpdate' || el.dataset.copy) return;
         el.disabled = !isLicensed;
       });
       document.querySelectorAll('#dash .card').forEach((c) => {
-        if (c.id === 'licenseCard' || c.id === 'updateCard') return;
+        if (c.id === 'licenseCard' || c.id === 'updateCard' || c.id === 'fwCard' || c.id === 'fhStockCard') return;
         c.classList.toggle('readonly-dim', !isLicensed);
       });
 
