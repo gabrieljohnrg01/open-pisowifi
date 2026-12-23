@@ -29,9 +29,9 @@ upgrade_close() {
     read -r client mac management expires token < "$state" || return 1
     fw_valid_ip "$client" && fw_valid_mac "$mac" && upgrade_valid_address "$management" || return 1
     iptables -t nat -D OPWR_REDIRECT -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
-    iptables -D OPWR_LOCAL -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j RETURN 2>/dev/null || true
+    iptables -D OPWR_LOCAL -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j ACCEPT 2>/dev/null || true
     if iptables -t nat -C OPWR_REDIRECT -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j RETURN 2>/dev/null ||
-        iptables -C OPWR_LOCAL -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j RETURN 2>/dev/null; then
+        iptables -C OPWR_LOCAL -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j ACCEPT 2>/dev/null; then
         return 1
     fi
     rm -f "$state"
@@ -70,7 +70,7 @@ upgrade_open() {
     printf '%s %s %s %s %s\n' "$client" "$mac" "$management" "$expires" "$token" > "$state"
     # Only the OpenPisoWiFi guest restrictions are lifted. Stock INPUT rules still evaluate the request.
     if ! iptables -t nat -I OPWR_REDIRECT 1 -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j RETURN ||
-        ! iptables -I OPWR_LOCAL 1 -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j RETURN; then
+        ! iptables -I OPWR_LOCAL 1 -s "$client" -d "$management" -p tcp --dport 80 -m mac --mac-source "$mac" -j ACCEPT; then
         upgrade_close || true
         return 1
     fi
