@@ -12,7 +12,12 @@ cr=$(printf '\r')
 response() {
     printf 'HTTP/1.1 %s\r\nContent-Type: %s\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n' "$1" "$2"
 }
+body_drained=0
 plain() {
+    if [ "${REQUEST_METHOD:-}" = POST ] && [ "${CONTENT_LENGTH:-0}" -gt 0 ] && [ "$body_drained" -eq 0 ]; then
+        body_drained=1
+        dd bs=1 count="$CONTENT_LENGTH" of=/dev/null 2>/dev/null || true
+    fi
     response "$1" 'application/json'
     printf '\r\n{"error":"%s"}\n' "$2"
 }
@@ -106,10 +111,6 @@ case "$path:$action" in
     /cgi-bin/api:*|/cgi-bin/capport:*|/cgi-bin/admin:grant|/cgi-bin/admin:kick)
         . "$OPENWIFI_LIB_DIR/firewall.sh"
         fw_ready || { plain '503 Service Unavailable' 'Guest network is not ready'; exit; }
-        case "$path:$action" in
-            /cgi-bin/api:pause|/cgi-bin/admin:kick|/cgi-bin/capport:*) ;;
-            *) [ "$(date +%s)" -ge 1704067200 ] || { plain '503 Service Unavailable' 'Router time must be synchronized'; exit; };;
-        esac
         ;;
 esac
 fi
@@ -122,6 +123,7 @@ scratch="$OPENWIFI_RUN_DIR/cgi.$$"
 mkdir "$scratch"
 trap 'rm -f "$scratch/reply" "$scratch/body"; rmdir "$scratch"' EXIT
 if [ "$REQUEST_METHOD" = POST ]; then
+    body_drained=1
     dd bs=1 count="$CONTENT_LENGTH" of="$scratch/body" 2>/dev/null
     [ "$(wc -c < "$scratch/body")" -eq "$CONTENT_LENGTH" ] || { plain '400 Bad Request' 'Truncated body'; exit; }
 else
