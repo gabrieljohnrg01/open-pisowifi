@@ -8,6 +8,7 @@ export PATH="$OPENWIFI_LIB_DIR/bin:$PATH"
 . "$OPENWIFI_LIB_DIR/store.sh"
 . "$OPENWIFI_LIB_DIR/firewall.sh"
 . "$OPENWIFI_LIB_DIR/shaping.sh"
+. "$OPENWIFI_LIB_DIR/local-upgrade.sh"
 store_init
 
 fail_closed() {
@@ -18,6 +19,7 @@ fail_closed() {
 
 tick() {
     fw_ready || fail_closed
+    upgrade_expire || fail_closed
     local now file mac current rem live used auth ip
     now=$(now_ts)
     # Update WAN and ESP8266 coinbox online indicators
@@ -34,15 +36,6 @@ tick() {
         fi
     done
     printf '%s\n' "$_cb_ok" > "$RUN_DIR/coinbox.online"
-    # Never authorize a session using the router's unsynchronized 1970 clock.
-    if [ "$now" -lt 1704067200 ]; then
-        for auth in "$RP_GUEST_STATE/auth/"*; do
-            [ -f "$auth" ] || continue
-            mac=$(printf '%s' "${auth##*/}" | tr '_' ':')
-            fw_block_mac "$mac" || fail_closed
-        done
-        return
-    fi
     for auth in "$RP_GUEST_STATE/auth/"*; do
         [ -f "$auth" ] || continue
         mac=$(printf '%s' "${auth##*/}" | tr '_' ':')

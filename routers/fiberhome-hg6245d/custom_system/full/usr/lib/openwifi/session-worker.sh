@@ -36,15 +36,6 @@ tick() {
         fi
     done
     printf '%s\n' "$_cb_ok" > "$RUN_DIR/coinbox.online"
-    # Never authorize a session using the router's unsynchronized 1970 clock.
-    if [ "$now" -lt 1704067200 ]; then
-        for auth in "$RP_GUEST_STATE/auth/"*; do
-            [ -f "$auth" ] || continue
-            mac=$(printf '%s' "${auth##*/}" | tr '_' ':')
-            fw_block_mac "$mac" || fail_closed
-        done
-        return
-    fi
     for auth in "$RP_GUEST_STATE/auth/"*; do
         [ -f "$auth" ] || continue
         mac=$(printf '%s' "${auth##*/}" | tr '_' ':')
