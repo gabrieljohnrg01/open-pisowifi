@@ -2,4 +2,9 @@
 set -eu
 root=${OPENWIFI_ROOT:?}
 [ -x /fhrom/bin/curl ] || { echo 'RP2725 curl is unavailable' >&2; exit 127; }
-LD_LIBRARY_PATH="/fhrom/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec /fhrom/bin/curl --cacert "$root/etc/openwifi/ca-bundle.pem" "$@"
+# FiberHome's /fhrom/bin/curl prints TR-143 debug lines directly to stdout.
+# Write the HTTP response body to a temp file (-o) and discard curl's stdout noise.
+_out="${OPENWIFI_RUN_DIR:-/var/run}/curl.$$"
+trap 'rm -f "$_out"' EXIT
+LD_LIBRARY_PATH="/fhrom/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" /fhrom/bin/curl --cacert "$root/etc/openwifi/ca-bundle.pem" -o "$_out" "$@" >/dev/null
+[ -f "$_out" ] && cat "$_out"
