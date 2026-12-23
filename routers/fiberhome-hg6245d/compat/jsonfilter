@@ -12,4 +12,16 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$expr" ] || exit 2
 here=$(cd "$(dirname "$0")" && pwd -P)
-LC_ALL=C OPENWIFI_JSON_QUERY="$expr" awk -f "$here/jsonfilter.awk" "$input"
+if [ -x "$here/../uplink/busybox-armel" ]; then
+    if [ "$input" = "-" ]; then
+        { cat; printf '\n'; } | LC_ALL=C OPENWIFI_JSON_QUERY="$expr" "$here/../uplink/busybox-armel" awk -f "$here/jsonfilter.awk"
+    else
+        LC_ALL=C OPENWIFI_JSON_QUERY="$expr" "$here/../uplink/busybox-armel" awk -f "$here/jsonfilter.awk" "$input"
+    fi
+else
+    if [ "$input" = "-" ]; then
+        { cat; printf '\n'; } | LC_ALL=C OPENWIFI_JSON_QUERY="$expr" awk -f "$here/jsonfilter.awk"
+    else
+        LC_ALL=C OPENWIFI_JSON_QUERY="$expr" awk -f "$here/jsonfilter.awk" "$input"
+    fi
+fi
