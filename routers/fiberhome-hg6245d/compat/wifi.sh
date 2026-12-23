@@ -27,11 +27,16 @@ apply_iface() {
     [ -d "/sys/class/net/$iface" ] || return 0
 
     if command -v wl >/dev/null 2>&1; then
-        # Broadcom wl requires the radio to be UP when applying ssid.
+        # Stop vendor WPA daemons so they do not reject open clients or re-enable WPA
+        killall nas wscd eapd 2>/dev/null || true
+        # Broadcom wl requires clearing wsec/eap restrictions and setting ssid while UP
         wl -i "$iface" bss down >/dev/null 2>&1 || true
         wl -i "$iface" wsec 0 >/dev/null 2>&1 || true
         wl -i "$iface" wpa_auth 0 >/dev/null 2>&1 || true
         wl -i "$iface" auth 0 >/dev/null 2>&1 || true
+        wl -i "$iface" eap_restrict 0 >/dev/null 2>&1 || true
+        wl -i "$iface" wsec_restrict 0 >/dev/null 2>&1 || true
+        wl -i "$iface" wpa_cap 0 >/dev/null 2>&1 || true
         wl -i "$iface" closed 0 >/dev/null 2>&1 || true
         wl -i "$iface" up >/dev/null 2>&1 || true
         wl -i "$iface" bss up >/dev/null 2>&1 || true
