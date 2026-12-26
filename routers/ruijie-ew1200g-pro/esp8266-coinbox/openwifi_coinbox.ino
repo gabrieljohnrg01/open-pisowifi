@@ -22,7 +22,7 @@
 static const char* ROUTER_HOST        = "10.0.0.1";
 static const uint16_t ROUTER_PORT     = 9000;
 static const char* DEFAULT_SECRET     = "openwifi-local-key";
-static const char* FW_VERSION         = "1.2.0";
+static const char* FW_VERSION         = "1.2.1";
 static const char* AUTO_SSID_PREFIX   = "OpenPisoWiFi-";
 
 // Default NodeMCU v2 GPIOs: D5=GPIO14 (Pulse), D6=GPIO12 (Relay)
@@ -165,17 +165,23 @@ String discoverOpenPisoWifi() {
 
 void connectWifi() {
   g_lastWifiTryMs = millis();
+  WiFi.disconnect(false);
+  delay(50);
   if (g_cfg.ssid[0] != '\0') {
     g_activeSsid = String(g_cfg.ssid);
     Serial.printf("[wifi] connecting to configured SSID: %s\n", g_cfg.ssid);
-    WiFi.begin(g_cfg.ssid, g_cfg.pass);
+    if (g_cfg.pass[0] != '\0') {
+      WiFi.begin(g_cfg.ssid, g_cfg.pass);
+    } else {
+      WiFi.begin(g_cfg.ssid);
+    }
     return;
   }
   String found = discoverOpenPisoWifi();
   if (found.length() > 0) {
     g_activeSsid = found;
-    Serial.printf("[wifi] auto-discovered SSID: %s\n", found.c_str());
-    WiFi.begin(found.c_str(), "");
+    Serial.printf("[wifi] auto-discovered SSID: %s (open)\n", found.c_str());
+    WiFi.begin(found.c_str());
   } else {
     Serial.println("[wifi] no OpenPisoWiFi-* hotspot found yet; will retry");
   }
@@ -387,6 +393,7 @@ void setup() {
   Serial.printf("[init] deviceId=%s\n", g_deviceId.c_str());
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
   connectWifi();
@@ -394,13 +401,25 @@ void setup() {
   g_lastHttpOkMs = millis();
 }
 
+static bool g_wasConnected = false;
+
 void loop() {
   unsigned long now = millis();
 
   pollSerial();
 
-  if (WiFi.status() != WL_CONNECTED && (now - g_lastWifiTryMs >= WIFI_RETRY_MS)) {
-    connectWifi();
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!g_wasConnected) {
+      g_wasConnected = true;
+      Serial.printf("[wifi] connected! IP=%s RSSI=%d\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      g_lastHeartbeatMs = 0;
+      sendHeartbeat();
+    }
+  } else {
+    g_wasConnected = false;
+    if (now - g_lastWifiTryMs >= WIFI_RETRY_MS) {
+      connectWifi();
+    }
   }
 
   uint32_t pulses = 0;
