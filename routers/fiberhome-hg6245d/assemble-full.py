@@ -81,7 +81,7 @@ def generate():
             return match.group(1) + "?v=" + sha256(asset.read_bytes()).hexdigest()[:12] + match.group(2)
         html = re.sub(r'(/assets/(?:portal\.css|logo\.svg|admin\.js|portal\.js))(\"|\')', asset_url, html)
         write(page, html)
-    for name in ("api", "admin", "capport"):
+    for name in ("api", "admin", "capport", "coinbox-ota"):
         text = adapt(COMMON / "www/cgi-bin" / name)
         if name in ("api", "admin"):
             from session_adapt import adapt_session_cgi

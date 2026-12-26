@@ -140,9 +140,45 @@ case "$ACTION" in
     _lic_json="$(license_status_json)"
     _cloud_json="$(cloud_status_json)"
 
+    # Coinbox telemetry & staged Wi-Fi OTA metadata
+    _cb_devs="["
+    _cb_first=1
+    _cb_any=false
+    for _hb in "${RUN_DIR}"/coinbox_*.hb; do
+        [ -f "$_hb" ] || continue
+        IFS="$(printf '\t')" read -r _cd _cip _cfw _crssi _cts < "$_hb" 2>/dev/null || continue
+        _cage=$((_now - ${_cts:-0}))
+        _con=false
+        if [ "$_cage" -le 45 ]; then
+            _con=true
+            _cb_any=true
+        fi
+        [ "$_cb_first" -eq 0 ] && _cb_devs="${_cb_devs},"
+        _cb_first=0
+        _cb_devs="${_cb_devs}{\"id\":\"${_cd}\",\"ip\":\"${_cip}\",\"fw\":\"${_cfw}\",\"rssi\":${_crssi:-0},\"online\":${_con},\"age_sec\":${_cage}}"
+    done
+    _cb_devs="${_cb_devs}]"
+    _ota_staged=false
+    _ota_id=""
+    _ota_size=0
+    if [ -f ${OPENWIFI_DIR}/coinbox.bin ]; then
+        _ota_staged=true
+        _ota_size="$(wc -c < ${OPENWIFI_DIR}/coinbox.bin 2>/dev/null | tr -d ' ')"
+        [ -r ${OPENWIFI_DIR}/coinbox.ota_id ] && _ota_id="$(tr -cd 'A-Za-z0-9_-' < ${OPENWIFI_DIR}/coinbox.ota_id 2>/dev/null)"
+    fi
+    _cb_secret=""
+    [ "$ROLE" = "admin" ] && _cb_secret="$(cfg_get '@.coinbox_secret' 'openwifi-local-key')"
+    _cb_ssid=""
+    if command -v uci >/dev/null 2>&1; then
+        _cb_ssid="$(uci -q get wireless.@wifi-iface[0].ssid 2>/dev/null | tr -cd 'A-Za-z0-9 _-')"
+    elif command -v wl >/dev/null 2>&1; then
+        _cb_ssid="$(wl -i wl0 ssid 2>/dev/null | sed -n 's/^Current SSID: "\(.*\)"/\1/p' | tr -cd 'A-Za-z0-9 _-')"
+    fi
+    _cb_json="{\"online\":${_cb_any},\"devices\":${_cb_devs},\"ota_staged\":${_ota_staged},\"ota_id\":\"${_ota_id}\",\"ota_size\":${_ota_size:-0},\"secret\":\"${_cb_secret}\",\"ssid\":\"${_cb_ssid}\"}"
+
     _shape=false
     shaping_ready && _shape=true
-    json_reply "200 OK" "{\"bandwidth_enforced\":${_shape},\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"license\":${_lic_json},\"cloud\":${_cloud_json},\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
+    json_reply "200 OK" "{\"bandwidth_enforced\":${_shape},\"platform\":\"${_plat}\",\"version\":\"${_ver}\",\"license\":${_lic_json},\"cloud\":${_cloud_json},\"coinbox\":${_cb_json},\"role\":\"${ROLE}\",\"username\":\"${CUR_USER}\",\"accounts\":{\"admin_username\":\"${ADMIN_USER}\",\"operator_username\":\"${OP_USER}\"},\"gpio\":{\"chip\":\"${GPIO_CHIP}\",\"pulse_pin\":${COIN_PULSE_PIN},\"relay_pin\":${COIN_RELAY_PIN},\"relay_active_high\":${_ah_bool},\"powercut\":${_pc_bool}},\"title\":\"${_title}\",\"anti_tether\":${_at},\"anti_vpn\":${_av},\"adult_shield\":${_sh},\"earnings\":{\"total_pesos\":${_earn_total},\"monthly_pesos\":${_earn_month},\"last_24h_pesos\":${_earn_24h},\"transactions\":${_tx_count}},\"sessions\":${_sess_json},\"vouchers\":${_vch_json},\"rates\":${_rates}}"
     ;;
 
   grant)

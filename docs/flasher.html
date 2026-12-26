@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP8266 Coinbox USB Web Flasher — OpenPisoWiFi</title>
+  <link rel="icon" type="image/jpeg" href="/logo.jpg">
+  <style>
+    :root {
+      --bg: #050a18;
+      --bg2: #0a1228;
+      --card: rgba(15, 23, 46, 0.85);
+      --border: rgba(56, 189, 248, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #f43f5e;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #0f1f44 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(5, 10, 24, 0.85);
+      backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .nav {
+      max-width: 960px; margin: 0 auto; padding: 14px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.08rem; color: var(--text); }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .nav-links { display: flex; gap: 16px; font-size: 0.9rem; align-items: center; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+    .hero { text-align: center; margin-bottom: 28px; }
+    .pill {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--cyan); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em;
+      margin-bottom: 12px;
+    }
+    h1 { font-size: clamp(1.6rem, 3.2vw, 2.25rem); font-weight: 800; margin-bottom: 8px; }
+    .sub { color: var(--muted); max-width: 640px; margin: 0 auto; font-size: 0.96rem; }
+    .grid { display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 20px; align-items: start; }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px;
+    }
+    .card h2 { font-size: 1.05rem; margin-bottom: 4px; }
+    .card-sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.82rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+    .field input[type="text"], .field input[type="password"], .field select {
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(7, 13, 30, 0.85);
+      color: var(--text); font-size: 0.92rem; outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--cyan); }
+    .hint { font-size: 0.77rem; color: var(--muted); margin-top: 4px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .btn {
+      padding: 11px 18px; border-radius: 10px; border: 0; font-weight: 700;
+      font-size: 0.92rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+      transition: transform 0.12s, opacity 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #041022; }
+    .btn-ghost { background: rgba(148, 163, 184, 0.12); color: var(--text); border: 1px solid rgba(148, 163, 184, 0.22); }
+    .warn-box {
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a; border-radius: 12px; padding: 12px 14px; font-size: 0.86rem; margin-bottom: 18px;
+    }
+    .hidden { display: none !important; }
+    .prog-wrap { margin-top: 16px; }
+    .prog-head { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 6px; color: #cbd5e1; }
+    .prog-track { height: 10px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); overflow: hidden; }
+    .prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width 0.15s; }
+    .log {
+      margin-top: 14px; background: #030712; border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px; padding: 12px; height: 200px; overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.78rem;
+      color: #a5f3fc; white-space: pre-wrap; word-break: break-word;
+    }
+    .msg { margin-top: 10px; font-size: 0.86rem; font-weight: 600; color: var(--green); }
+    .msg.err { color: var(--red); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+    th { color: var(--muted); font-weight: 600; }
+    code { background: rgba(56, 189, 248, 0.12); color: #bae6fd; padding: 2px 6px; border-radius: 6px; font-size: 0.8rem; }
+    .steps { list-style: none; counter-reset: st; }
+    .steps li { counter-increment: st; padding-left: 28px; position: relative; margin-bottom: 10px; font-size: 0.86rem; color: #cbd5e1; }
+    .steps li::before {
+      content: counter(st); position: absolute; left: 0; top: 1px;
+      width: 20px; height: 20px; border-radius: 50%; background: rgba(56, 189, 248, 0.18);
+      color: var(--cyan); font-size: 0.74rem; font-weight: 800; display: grid; place-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a class="brand" href="/">
+        <img src="/logo.jpg" alt="OpenPisoWiFi">
+        <span>OpenPisoWiFi</span>
+      </a>
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/portal">Operator Portal</a>
+        <a href="/flasher" style="color:var(--cyan);font-weight:700;">ESP8266 Flasher</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <span class="pill">WEB SERIAL USB FLASHER • ZERO ARDUINO IDE</span>
+      <h1>ESP8266 / NodeMCU Coinbox Flasher</h1>
+      <p class="sub">Plug your NodeMCU v2 or Wemos D1 Mini into USB, click <strong>Connect &amp; Flash</strong>, and we'll flash OpenPisoWiFi Coinbox v1.1.0 + configure your router SSID &amp; secret automatically.</p>
+    </div>
+
+    <div id="unsupportedBox" class="warn-box hidden">
+      <strong>Web Serial API not detected in this browser.</strong> Please open this page in desktop <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or <strong>Brave</strong> over HTTPS.
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. Firmware &amp; Router Settings</h2>
+        <p class="card-sub">Leave Wi-Fi SSID blank to auto-connect to any open <code>OpenPisoWiFi-*</code> router automatically.</p>
+
+        <div class="field">
+          <label for="fwSource">Firmware Source</label>
+          <select id="fwSource">
+            <option value="local">Local .bin file (openwifi-coinbox-esp8266.bin)</option>
+            <option value="official">Official OpenPisoWiFi Release (auto-download)</option>
+          </select>
+        </div>
+
+        <div class="field" id="localFileField">
+          <label for="binFile">Select ESP8266 Firmware (.bin)</label>
+          <input id="binFile" type="file" accept=".bin">
+          <div class="hint">Compiled from <code>routers/ruijie-ew1200g-pro/esp8266-coinbox</code> or downloaded from Releases.</div>
+        </div>
+
+        <div class="field">
+          <label for="wifiSsid">Router Wi-Fi SSID (optional)</label>
+          <input id="wifiSsid" type="text" placeholder="Leave blank for Auto-Discover OpenPisoWiFi-*">
+        </div>
+
+        <div class="field">
+          <label for="wifiPass">Wi-Fi Password (leave blank for open hotspot)</label>
+          <input id="wifiPass" type="password" placeholder="Blank for open Piso WiFi">
+        </div>
+
+        <div class="field">
+          <label for="cbSecret">Coinbox Secret Key</label>
+          <input id="cbSecret" type="text" value="openwifi-local-key" placeholder="openwifi-local-key">
+          <div class="hint">Must match <code>coinbox_secret</code> in your router's config (default: <code>openwifi-local-key</code>).</div>
+        </div>
+
+        <div class="field">
+          <label for="baudRate">Flash Baud Rate</label>
+          <select id="baudRate">
+            <option value="115200" selected>115200 (Most reliable for CH340/CP2102)</option>
+            <option value="460800">460800 (Faster)</option>
+          </select>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnFlash" class="btn btn-primary">Connect &amp; Flash ESP8266</button>
+          <button id="btnConfigOnly" class="btn btn-ghost">Configure Only (No Re-flash)</button>
+        </div>
+
+        <div id="progWrap" class="prog-wrap hidden">
+          <div class="prog-head">
+            <span id="progLabel">Preparing...</span>
+            <span id="progPct">0%</span>
+          </div>
+          <div class="prog-track"><div id="progBar" class="prog-bar"></div></div>
+        </div>
+
+        <p id="statusMsg" class="msg"></p>
+        <pre id="termLog" class="log">Ready. Plug in your NodeMCU/ESP8266 via USB data cable and click "Connect &amp; Flash ESP8266".&#10;</pre>
+      </section>
+
+      <aside style="display:flex;flex-direction:column;gap:18px;">
+        <section class="card">
+          <h2>Wiring Pinout (NodeMCU v2)</h2>
+          <p class="card-sub">Standard ESP-12E / NodeMCU pinout used by OpenPisoWiFi Coinbox v1.1.0</p>
+          <table>
+            <thead><tr><th>NodeMCU Pin</th><th>GPIO</th><th>Function</th></tr></thead>
+            <tbody>
+              <tr><td><code>D5</code></td><td>GPIO14</td><td>Coin Acceptor Pulse (INPUT_PULLUP)</td></tr>
+              <tr><td><code>D6</code></td><td>GPIO12</td><td>12V Coin Slot Relay (Active HIGH)</td></tr>
+              <tr><td><code>GND</code></td><td>GND</td><td>Common Ground (Acceptor + Relay)</td></tr>
+              <tr><td><code>VIN / 5V</code></td><td>5V</td><td>5V Regulated Power</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card">
+          <h2>How It Works</h2>
+          <ol class="steps">
+            <li>Install CH340 or CP2102 USB driver if your PC doesn't show a COM port.</li>
+            <li>Select your <code>.bin</code> (or Official Release) and click <strong>Connect &amp; Flash</strong>.</li>
+            <li>After flashing, the ESP8266 auto-connects to your router's <code>10.0.0.1:9000</code> and appears online in <code>http://10.0.0.1/admin</code>.</li>
+            <li>Future updates can be pushed over <strong>Wi-Fi OTA</strong> directly inside <code>http://10.0.0.1/admin</code>!</li>
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module">
+    import { ESPLoader, Transport } from 'https://cdn.jsdelivr.net/npm/esptool-js@0.4.5/bundle.js';
+
+    const $ = (id) => document.getElementById(id);
+    const term = $('termLog');
+    const log = (line) => {
+      term.textContent += line + '\n';
+      term.scrollTop = term.scrollHeight;
+    };
+    const setMsg = (text, isErr = false) => {
+      $('statusMsg').className = isErr ? 'msg err' : 'msg';
+      $('statusMsg').textContent = text || '';
+    };
+    const setProg = (pct, label) => {
+      $('progWrap').classList.remove('hidden');
+      $('progBar').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+      $('progPct').textContent = `${Math.round(pct)}%`;
+      if (label) $('progLabel').textContent = label;
+    };
+
+    if (!('serial' in navigator)) {
+      $('unsupportedBox').classList.remove('hidden');
+      $('btnFlash').disabled = true;
+      $('btnConfigOnly').disabled = true;
+    }
+
+    // Pre-fill SSID & secret from router /admin link (?ssid=...&secret=...)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('ssid')) $('wifiSsid').value = params.get('ssid');
+    if (params.get('secret')) $('cbSecret').value = params.get('secret');
+
+    $('fwSource').addEventListener('change', () => {
+      $('localFileField').classList.toggle('hidden', $('fwSource').value !== 'local');
+    });
+
+    async function loadFirmwareBytes() {
+      if ($('fwSource').value === 'local') {
+        const f = $('binFile').files[0];
+        if (!f) throw new Error('Please choose an ESP8266 .bin file first.');
+        const buf = new Uint8Array(await f.arrayBuffer());
+        if (buf.length < 32768 || buf[0] !== 0xE9) {
+          throw new Error('Invalid ESP8266 .bin file (must be >= 32 KB and start with 0xE9 magic byte).');
+        }
+        return buf;
+      }
+      log('Downloading official openwifi-coinbox-esp8266.bin...');
+      const candidates = [
+        '/firmware/openwifi-coinbox-esp8266.bin',
+        'https://github.com/gabrieljohnrg01/open-pisowifi/releases/latest/download/openwifi-coinbox-esp8266.bin',
+      ];
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const buf = new Uint8Array(await res.arrayBuffer());
+            if (buf.length >= 32768 && buf[0] === 0xE9) {
+              log(`Loaded ${(buf.length / 1024).toFixed(1)} KB from ${url}`);
+              return buf;
+            }
+          }
+        } catch (_) {}
+      }
+      throw new Error('Could not auto-download official .bin yet — switch to "Local .bin file" to select it manually.');
+    }
+
+    function bytesToBinaryString(u8) {
+      let s = '';
+      for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+      return s;
+    }
+
+    async function sendSerialConfig(port) {
+      const ssid = $('wifiSsid').value.trim();
+      const pass = $('wifiPass').value;
+      const secret = $('cbSecret').value.trim() || 'openwifi-local-key';
+
+      log('Opening 115200 baud serial to push router config...');
+      await port.open({ baudRate: 115200 });
+      const encoder = new TextEncoder();
+      const writer = port.writable.getWriter();
+      const reader = port.readable.getReader();
+
+      // Wait briefly for ESP8266 boot banner
+      await new Promise((r) => setTimeout(r, 1400));
+      const cmds = [
+        `SET_SSID=${ssid}\n`,
+        `SET_PASS=${pass}\n`,
+        `SET_SECRET=${secret}\n`,
+        `GET_INFO\n`,
+        `REBOOT\n`,
+      ];
+      for (const c of cmds) {
+        await writer.write(encoder.encode(c));
+        log(`> ${c.trim().startsWith('SET_PASS=') ? 'SET_PASS=***' : c.trim()}`);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+
+      // Read a short confirmation reply
+      const dec = new TextDecoder();
+      const deadline = Date.now() + 1200;
+      try {
+        while (Date.now() < deadline) {
+          const readPromise = reader.read();
+          const timeoutPromise = new Promise((r) => setTimeout(() => r({ done: true }), 400));
+          const { value, done } = await Promise.race([readPromise, timeoutPromise]);
+          if (done || !value) break;
+          log(dec.decode(value).trim());
+        }
+      } catch (_) {}
+      try { reader.releaseLock(); } catch (_) {}
+      try { writer.releaseLock(); } catch (_) {}
+      try { await port.close(); } catch (_) {}
+    }
+
+    $('btnFlash').addEventListener('click', async () => {
+      $('btnFlash').disabled = true;
+      $('btnConfigOnly').disabled = true;
+      setMsg('');
+      let port = null;
+      let transport = null;
+      try {
+        const fwBytes = await loadFirmwareBytes();
+        setProg(5, 'Select ESP8266 USB COM port...');
+        port = await navigator.serial.requestPort();
+        transport = new Transport(port, true);
+        const baud = Number($('baudRate').value || 115200);
+
+        const espLoader = new ESPLoader({
+          transport,
+          baudrate: baud,
+          terminal: {
+            clean: () => {},
+            writeLine: (d) => log(d),
+            write: (d) => { term.textContent += d; term.scrollTop = term.scrollHeight; },
+          },
+        });
+
+        setProg(12, 'Connecting to ESP8266 bootloader...');
+        const chip = await espLoader.main();
+        log(`Connected chip: ${chip}`);
+
+        setProg(20, 'Flashing firmware to 0x0000...');
+        await espLoader.writeFlash({
+          fileArray: [{ data: bytesToBinaryString(fwBytes), address: 0x0000 }],
+          flashSize: 'keep',
+          flashMode: 'keep',
+          flashFreq: 'keep',
+          eraseAll: false,
+          compress: true,
+          reportProgress: (_idx, written, total) => {
+            const p = 20 + (written / total) * 70;
+            setProg(p, `Flashing (${Math.round(written / 1024)} / ${Math.round(total / 1024)} KB)...`);
+          },
+        });
+
+        setProg(92, 'Resetting ESP8266...');
+        await espLoader.hardReset();
+        await transport.disconnect();
+        transport = null;
+
+        setProg(96, 'Applying Wi-Fi SSID & Coinbox Secret...');
+        await new Promise((r) => setTimeout(r, 800));
+        await sendSerialConfig(port);
+
+        setProg(100, 'Complete!');
+        setMsg('✓ ESP8266 flashed and configured! It will connect to your OpenPisoWiFi router automatically.');
+      } catch (e) {
+        log('ERROR: ' + (e && e.message ? e.message : e));
+        setMsg(e && e.message ? e.message : 'Flashing failed', true);
+      } finally {
+        try { if (transport) await transport.disconnect(); } catch (_) {}
+        try { if (port && port.readable) await port.close(); } catch (_) {}
+        $('btnFlash').disabled = false;
+        $('btnConfigOnly').disabled = false;
+      }
+    });
+
+    $('btnConfigOnly').addEventListener('click', async () => {
+      $('btnFlash').disabled = true;
+      $('btnConfigOnly').disabled = true;
+      setMsg('');
+      let port = null;
+      try {
+        port = await navigator.serial.requestPort();
+        setProg(50, 'Sending Wi-Fi SSID & Coinbox Secret over USB...');
+        await sendSerialConfig(port);
+        setProg(100, 'Configuration saved!');
+        setMsg('✓ Settings saved to ESP8266 EEPROM and rebooted.');
+      } catch (e) {
+        log('ERROR: ' + (e && e.message ? e.message : e));
+        setMsg(e && e.message ? e.message : 'Configuration failed', true);
+      } finally {
+        try { if (port && port.readable) await port.close(); } catch (_) {}
+        $('btnFlash').disabled = false;
+        $('btnConfigOnly').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

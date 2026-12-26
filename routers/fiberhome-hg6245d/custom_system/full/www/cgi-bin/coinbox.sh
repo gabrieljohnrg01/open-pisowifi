@@ -1,10 +1,10 @@
 #!/bin/sh
 # Dedicated ESP8266/NodeMCU Coinbox Listener (bound to 10.0.0.1:9000 only)
 # Routes (via uhttpd error_page -> /cgi-bin/coinbox):
-#   GET  /api/coin-slot/state?deviceId=...  -> {"open":true|false,"seconds_left":N}
+#   GET  /api/coin-slot/state?deviceId=...  -> {"open":true|false,"seconds_left":N,"ota_id":"..."}
 #   POST /api/coin-payment                  -> {"deviceId":"...","pesos":5}
-#   POST /api/heartbeat                     -> {"deviceId":"...","fw":"1.0.0","rssi":-55}
-#   GET  /api/ota                           -> serves ${OPENWIFI_DIR}/coinbox.bin if present
+#   POST /api/heartbeat                     -> {"deviceId":"...","fw":"1.1.0","rssi":-55}
+#   GET  /api/ota?key=...                   -> serves ${OPENWIFI_DIR}/coinbox.bin if staged
 
 . "$OPENWIFI_LIB_DIR/store.sh"
 store_init
@@ -17,16 +17,31 @@ json_reply() {
     exit 0
 }
 
-# Verify shared secret header if configured
-SECRET="$(cfg_get '@.coinbox_secret' '')"
-if [ -n "$SECRET" ] && [ "${HTTP_X_COINBOX_KEY:-}" != "$SECRET" ]; then
-    json_reply "403 Forbidden" '{"error":"Invalid coinbox key"}'
-fi
+qparam() {
+    printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | awk -F= -v k="$1" '$1==k {print $2; exit}'
+}
 
 REQ_PATH="${REQUEST_URI%%\?*}"
+
+# Verify shared secret header (or ?key=... for ESP8266httpUpdate on /api/ota)
+SECRET="$(cfg_get '@.coinbox_secret' '')"
+if [ -n "$SECRET" ]; then
+    _key="${HTTP_X_COINBOX_KEY:-}"
+    [ -n "$_key" ] || _key="$(qparam key)"
+    if [ "$_key" != "$SECRET" ]; then
+        json_reply "403 Forbidden" '{"error":"Invalid coinbox key"}'
+    fi
+fi
+
 BODY=""
 if [ "$REQUEST_METHOD" = "POST" ] && [ "${CONTENT_LENGTH:-0}" -gt 0 ]; then
     BODY="$(dd bs=1 count="$CONTENT_LENGTH" 2>/dev/null)"
+fi
+
+OTA_BIN="${OPENWIFI_DIR}/coinbox.bin"
+OTA_ID=""
+if [ -f "$OTA_BIN" ] && [ -r "${OPENWIFI_DIR}/coinbox.ota_id" ]; then
+    OTA_ID="$(tr -cd 'A-Za-z0-9_-' < "${OPENWIFI_DIR}/coinbox.ota_id" 2>/dev/null)"
 fi
 
 case "$REQ_PATH" in
@@ -35,9 +50,9 @@ case "$REQ_PATH" in
     _now="$(now_ts)"
     if [ -n "$SLOT_MAC" ] && [ "${SLOT_EXPIRES:-0}" -gt "$_now" ]; then
         _left=$((SLOT_EXPIRES - _now))
-        json_reply "200 OK" "{\"open\":true,\"seconds_left\":${_left},\"pesos\":${SLOT_PESOS:-0}}"
+        json_reply "200 OK" "{\"open\":true,\"seconds_left\":${_left},\"pesos\":${SLOT_PESOS:-0},\"ota_id\":\"${OTA_ID}\"}"
     else
-        json_reply "200 OK" '{"open":false,"seconds_left":0,"pesos":0}'
+        json_reply "200 OK" "{\"open\":false,\"seconds_left\":0,\"pesos\":0,\"ota_id\":\"${OTA_ID}\"}"
     fi
     ;;
 
@@ -52,7 +67,6 @@ case "$REQ_PATH" in
     fi
     _tout="$(cfg_get '@.slot_timeout_sec' 60)"
     _new_pesos=$(( ${SLOT_PESOS:-0} + _pesos ))
-    # Extend slot countdown on each inserted coin
     slot_write "$SLOT_MAC" "$SLOT_IP" "$_new_pesos" $((_now + _tout)) "$SLOT_DEVICE"
     logger -t openwifi-coinbox "Accepted ${_pesos} PHP (total ${_new_pesos} PHP) for ${SLOT_MAC}"
     json_reply "200 OK" "{\"ok\":true,\"total_pesos\":${_new_pesos}}"
@@ -64,18 +78,17 @@ case "$REQ_PATH" in
     _rssi="$(echo "$BODY" | jsonfilter -e '@.rssi' 2>/dev/null | tr -cd '0-9-')"
     [ -n "$_dev" ] || _dev="unknown"
     printf "%s\t%s\t%s\t%s\t%s\n" "$_dev" "${REMOTE_ADDR:-}" "$_fw" "$_rssi" "$(now_ts)" > "${RUN_DIR}/coinbox_${_dev}.hb"
-    json_reply "200 OK" '{"ok":true}'
+    json_reply "200 OK" "{\"ok\":true,\"ota_id\":\"${OTA_ID}\"}"
     ;;
 
   /api/ota)
-    _bin="${OPENWIFI_DIR}/coinbox.bin"
-    [ -f "$_bin" ] || json_reply "404 Not Found" '{"error":"No OTA firmware staged"}'
-    _sz="$(wc -c < "$_bin" | tr -d ' ')"
+    [ -f "$OTA_BIN" ] || json_reply "404 Not Found" '{"error":"No OTA firmware staged"}'
+    _sz="$(wc -c < "$OTA_BIN" | tr -d ' ')"
     printf "Status: 200 OK\r\n"
     printf "Content-Type: application/octet-stream\r\n"
     printf "Content-Length: %s\r\n" "$_sz"
     printf "Connection: close\r\n\r\n"
-    cat "$_bin"
+    cat "$OTA_BIN"
     exit 0
     ;;
 

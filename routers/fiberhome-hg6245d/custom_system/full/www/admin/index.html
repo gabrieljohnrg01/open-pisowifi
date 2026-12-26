@@ -541,6 +541,71 @@
         <p id="pwMsg" class="msg"></p>
       </section>
 
+      <section id="coinboxCard" class="card" data-admin-only="1">
+        <div class="card-head">
+          <div class="card-title-wrap">
+            <div class="card-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19">
+                <rect x="4" y="4" width="16" height="16" rx="2"/>
+                <path d="M9 9h6v6H9z"/>
+                <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>
+              </svg>
+            </div>
+            <div>
+              <h2>ESP8266 Coinbox &amp; Flasher</h2>
+              <p class="card-sub">Flash a new NodeMCU/ESP8266 over USB or push Wi-Fi OTA updates directly from this router</p>
+            </div>
+          </div>
+          <span id="cbStatusBadge" class="badge badge-off">Offline</span>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:14px;">
+          <table>
+            <thead>
+              <tr><th>Device ID</th><th>IP</th><th>Firmware</th><th>Signal</th><th>Status</th></tr>
+            </thead>
+            <tbody id="cbDevicesBody">
+              <tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:14px;">No ESP8266 coinbox connected yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="form-row" style="margin-bottom:12px;">
+          <a id="btnUsbFlashEsp" href="https://open-pisowifi.pages.dev/flasher" target="_blank" rel="noopener" class="btn btn-primary btn-rect btn-mob-full" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+            USB Flash New ESP8266
+          </a>
+          <span id="cbOtaBadge" class="badge badge-off" style="align-self:center;">No Wi-Fi OTA staged</span>
+          <button id="btnClearCbOta" class="btn btn-ghost btn-rect hidden">Clear Staged OTA</button>
+        </div>
+
+        <div class="form-row">
+          <label class="file-picker">
+            <input id="cbOtaFile" type="file" accept=".bin">
+            <span class="file-btn">Choose ESP8266 .bin</span>
+            <span class="file-name" id="cbOtaFileName">No file chosen</span>
+          </label>
+          <button id="btnUploadCbOta" class="btn btn-flash btn-rect btn-mob-full">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+            Stage &amp; Flash Over Wi-Fi
+          </button>
+        </div>
+        <div id="cbOtaProgressWrap" class="fw-progress hidden">
+          <div class="fw-progress-head">
+            <span id="cbOtaProgressLabel">Uploading ESP8266 firmware...</span>
+            <span id="cbOtaProgressPct">0%</span>
+          </div>
+          <div class="fw-progress-track">
+            <div id="cbOtaProgressBar" class="fw-progress-bar"></div>
+          </div>
+        </div>
+        <p id="cbOtaMsg" class="msg"></p>
+      </section>
+
       <section id="updateCard" class="card hidden" data-admin-only="1">
         <div class="card-head">
           <div class="card-title-wrap">
@@ -674,6 +739,6 @@
       </section>
     </div>
   </main>
-  <script src="/assets/admin.js?v=0f5a3ba1289a"></script>
+  <script src="/assets/admin.js?v=1578fe1e3848"></script>
 </body>
 </html>

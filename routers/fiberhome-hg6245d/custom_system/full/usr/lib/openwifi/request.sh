@@ -50,7 +50,9 @@ while IFS= read -r -n 2049 line; do
             length_seen=1
             CONTENT_LENGTH=$(printf '%s' "${line#*:}" | tr -d ' \t')
             case "$CONTENT_LENGTH" in ''|*[!0-9]*) plain '400 Bad Request' 'Invalid content length'; exit;; esac
-            if [ "${#CONTENT_LENGTH}" -gt 5 ] || [ "$CONTENT_LENGTH" -gt 16384 ]; then plain '413 Payload Too Large' 'Payload too large'; exit; fi
+            _max_len=16384
+            [ "$path" = /cgi-bin/coinbox-ota ] && _max_len=524288
+            if [ "${#CONTENT_LENGTH}" -gt 7 ] || [ "$CONTENT_LENGTH" -gt "$_max_len" ]; then plain '413 Payload Too Large' 'Payload too large'; exit; fi
             ;;
         [Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]:*)
             [ "$auth_seen" -eq 0 ] || { plain '400 Bad Request' 'Duplicate authorization'; exit; }; auth_seen=1
@@ -89,7 +91,7 @@ case "$REQUEST_METHOD $path" in
     'GET /assets/portal.js') static assets/portal.js 'text/javascript; charset=UTF-8'; exit;;
 esac
 case "$path" in
-    /cgi-bin/api|/cgi-bin/admin|/cgi-bin/capport) handler="$root/www$path.sh";;
+    /cgi-bin/api|/cgi-bin/admin|/cgi-bin/capport|/cgi-bin/coinbox-ota) handler="$root/www$path.sh";;
     *)
         if [ "${OPENWIFI_GUEST_ONLY:-0}" = 1 ] && [ "$REQUEST_METHOD" = GET ]; then
             printf 'HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n'
@@ -124,7 +126,11 @@ mkdir "$scratch"
 trap 'rm -f "$scratch/reply" "$scratch/body"; rmdir "$scratch"' EXIT
 if [ "$REQUEST_METHOD" = POST ]; then
     body_drained=1
-    dd bs=1 count="$CONTENT_LENGTH" of="$scratch/body" 2>/dev/null
+    if [ "$CONTENT_LENGTH" -gt 4096 ]; then
+        dd bs=4096 count=$(( (CONTENT_LENGTH + 4095) / 4096 )) 2>/dev/null | head -c "$CONTENT_LENGTH" > "$scratch/body"
+    else
+        dd bs=1 count="$CONTENT_LENGTH" of="$scratch/body" 2>/dev/null
+    fi
     [ "$(wc -c < "$scratch/body")" -eq "$CONTENT_LENGTH" ] || { plain '400 Bad Request' 'Truncated body'; exit; }
 else
     : > "$scratch/body"

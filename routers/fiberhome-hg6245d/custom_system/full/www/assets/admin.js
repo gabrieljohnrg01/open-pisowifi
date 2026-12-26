@@ -119,6 +119,43 @@
       if ($('fhStockCard')) $('fhStockCard').classList.toggle('hidden', d.role !== 'admin');
       if ($('curVersionBadge') && d.version) $('curVersionBadge').textContent = `Build ${d.version}`;
 
+      // Render ESP8266 Coinbox status & pre-fill USB Web Flasher link
+      if (d.coinbox && $('coinboxCard')) {
+        const cb = d.coinbox;
+        if ($('cbStatusBadge')) {
+          $('cbStatusBadge').className = cb.online ? 'badge badge-on' : 'badge badge-off';
+          $('cbStatusBadge').textContent = cb.online ? 'Coinbox Online' : 'Offline';
+        }
+        if ($('btnUsbFlashEsp')) {
+          const qs = new URLSearchParams();
+          if (cb.ssid) qs.set('ssid', cb.ssid);
+          if (cb.secret) qs.set('secret', cb.secret);
+          $('btnUsbFlashEsp').href = `https://open-pisowifi.pages.dev/flasher${qs.toString() ? '?' + qs.toString() : ''}`;
+        }
+        if ($('cbOtaBadge')) {
+          if (cb.ota_staged) {
+            $('cbOtaBadge').className = 'badge badge-on';
+            $('cbOtaBadge').textContent = `OTA Staged: ${cb.ota_id || 'ready'} (${Math.round((cb.ota_size || 0) / 1024)} KB)`;
+          } else {
+            $('cbOtaBadge').className = 'badge badge-off';
+            $('cbOtaBadge').textContent = 'No Wi-Fi OTA staged';
+          }
+        }
+        if ($('btnClearCbOta')) $('btnClearCbOta').classList.toggle('hidden', !cb.ota_staged);
+        if ($('cbDevicesBody')) {
+          const devs = cb.devices || [];
+          $('cbDevicesBody').innerHTML = devs.length
+            ? devs.map((dev) => `<tr>
+                <td><span class="code-chip">${dev.id}</span></td>
+                <td>${dev.ip || '-'}</td>
+                <td>v${dev.fw || '?'}</td>
+                <td>${dev.rssi ? `${dev.rssi} dBm` : '-'}</td>
+                <td><span class="badge ${dev.online ? 'badge-on' : 'badge-off'}">${dev.online ? 'Online' : `${dev.age_sec || 0}s ago`}</span></td>
+              </tr>`).join('')
+            : '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:14px;">No ESP8266 coinbox connected yet — click USB Flash New ESP8266 to set one up</td></tr>';
+        }
+      }
+
       const earn = d.earnings || d.sales || {};
       $('earn24h').textContent = `PHP ${earn.last_24h_pesos || 0}`;
       $('earnMonth').textContent = `PHP ${earn.monthly_pesos || 0}`;
@@ -551,6 +588,100 @@
 
     xhr.send(file);
   });
+
+  if ($('cbOtaFile')) {
+    $('cbOtaFile').addEventListener('change', () => {
+      const f = $('cbOtaFile').files[0];
+      if ($('cbOtaFileName')) $('cbOtaFileName').textContent = f ? `${f.name} (${(f.size / 1024).toFixed(0)} KB)` : 'No file chosen';
+    });
+  }
+
+  if ($('btnUploadCbOta')) {
+    $('btnUploadCbOta').addEventListener('click', () => {
+      const file = $('cbOtaFile') && $('cbOtaFile').files[0];
+      const msg = $('cbOtaMsg');
+      const btn = $('btnUploadCbOta');
+      const wrap = $('cbOtaProgressWrap');
+      const bar = $('cbOtaProgressBar');
+      const pctEl = $('cbOtaProgressPct');
+      const lbl = $('cbOtaProgressLabel');
+      if (!file) { msg.className = 'msg err'; msg.textContent = 'Select an ESP8266 .bin firmware file first.'; return; }
+      if (file.size < 32768 || file.size > 524288) {
+        msg.className = 'msg err';
+        msg.textContent = 'Invalid ESP8266 .bin size (expected 32 KB – 512 KB).';
+        return;
+      }
+      btn.disabled = true;
+      msg.className = 'msg';
+      msg.textContent = '';
+      wrap.classList.remove('hidden');
+      bar.style.width = '0%';
+      pctEl.textContent = '0%';
+      lbl.textContent = `Uploading ${file.name}...`;
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/cgi-bin/coinbox-ota', true);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+        bar.style.width = `${pct}%`;
+        pctEl.textContent = `${pct}%`;
+        lbl.textContent = pct < 100 ? `Uploading (${Math.round(ev.loaded / 1024)} / ${Math.round(ev.total / 1024)} KB)...` : 'Verifying ESP8266 0xE9 header...';
+      };
+
+      xhr.onload = () => {
+        btn.disabled = false;
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+        if (xhr.status >= 200 && xhr.status < 300 && data.ok) {
+          bar.style.width = '100%';
+          pctEl.textContent = '100%';
+          lbl.textContent = 'Staged for Wi-Fi OTA!';
+          msg.className = 'msg';
+          msg.textContent = `✓ Staged OTA ${data.ota_id} (${Math.round((data.size || 0) / 1024)} KB). Connected ESP8266 coinboxes will auto-update over Wi-Fi within ~30s.`;
+          if ($('cbOtaFile')) $('cbOtaFile').value = '';
+          if ($('cbOtaFileName')) $('cbOtaFileName').textContent = 'No file chosen';
+          loadDashboard();
+        } else {
+          wrap.classList.add('hidden');
+          msg.className = 'msg err';
+          msg.textContent = data.error || `Upload failed (HTTP ${xhr.status})`;
+        }
+      };
+
+      xhr.onerror = () => {
+        btn.disabled = false;
+        wrap.classList.add('hidden');
+        msg.className = 'msg err';
+        msg.textContent = 'Upload interrupted — check connection to router.';
+      };
+
+      xhr.send(file);
+    });
+  }
+
+  if ($('btnClearCbOta')) {
+    $('btnClearCbOta').addEventListener('click', async () => {
+      const msg = $('cbOtaMsg');
+      try {
+        const res = await fetch('/cgi-bin/coinbox-ota?action=clear', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Clear failed');
+        msg.className = 'msg';
+        msg.textContent = 'Staged Wi-Fi OTA firmware cleared.';
+        loadDashboard();
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message;
+      }
+    });
+  }
 
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-kick],[data-delv],[data-delr],[data-editr],[data-copy]');
