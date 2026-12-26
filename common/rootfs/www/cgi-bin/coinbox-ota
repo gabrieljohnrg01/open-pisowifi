@@ -53,9 +53,10 @@ if [ "${ACTUAL_SZ:-0}" -ne "$CONTENT_LENGTH" ]; then
     json_reply "400 Bad Request" '{"error":"Incomplete firmware upload"}'
 fi
 
-# Verify ESP8266 ROM image magic byte (0xE9 = octal 351)
-MAGIC="$(dd if="$TMP_BIN" bs=1 count=1 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \r\n' | tr 'A-F' 'a-f')"
-if [ "$MAGIC" != "e9" ]; then
+# Verify ESP8266 ROM image magic byte (0xE9 = octal 351) using BusyBox-safe dd
+EXP_MAGIC="$(printf '\351')"
+GOT_MAGIC="$(dd if="$TMP_BIN" bs=1 count=1 2>/dev/null)"
+if [ "$GOT_MAGIC" != "$EXP_MAGIC" ]; then
     rm -f "$TMP_BIN"
     json_reply "400 Bad Request" '{"error":"Invalid ESP8266 firmware (.bin must start with 0xE9 magic byte)"}'
 fi
