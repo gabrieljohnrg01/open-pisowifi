@@ -1,9 +1,9 @@
 #!/bin/sh
 # Dedicated ESP8266/NodeMCU Coinbox Listener (bound to 10.0.0.1:9000 only)
 # Routes (via uhttpd error_page -> /cgi-bin/coinbox):
-#   GET  /api/coin-slot/state?deviceId=...  -> {"open":true|false,"seconds_left":N,"ota_id":"..."}
+#   GET  /api/coin-slot/state?deviceId=...  -> {"open":true|false,"seconds_left":N,"ota_id":"...","pulse_pin":14,"relay_pin":12,"relay_active_high":true}
 #   POST /api/coin-payment                  -> {"deviceId":"...","pesos":5}
-#   POST /api/heartbeat                     -> {"deviceId":"...","fw":"1.1.0","rssi":-55}
+#   POST /api/heartbeat                     -> {"deviceId":"...","fw":"1.2.0","rssi":-55,"pulse_pin":14,"relay_pin":12,"pulses":0}
 #   GET  /api/ota?key=...                   -> serves ${OPENWIFI_DIR}/coinbox.bin if staged
 
 . "$OPENWIFI_LIB_DIR/store.sh"
@@ -44,15 +44,21 @@ if [ -f "$OTA_BIN" ] && [ -r "${OPENWIFI_DIR}/coinbox.ota_id" ]; then
     OTA_ID="$(tr -cd 'A-Za-z0-9_-' < "${OPENWIFI_DIR}/coinbox.ota_id" 2>/dev/null)"
 fi
 
+CB_PULSE_PIN=14
+CB_RELAY_PIN=12
+CB_RELAY_ACTIVE_HIGH=true
+[ -r "${OPENWIFI_DIR}/coinbox-pins.conf" ] && . "${OPENWIFI_DIR}/coinbox-pins.conf" 2>/dev/null || true
+PIN_JSON="\"pulse_pin\":${CB_PULSE_PIN:-14},\"relay_pin\":${CB_RELAY_PIN:-12},\"relay_active_high\":${CB_RELAY_ACTIVE_HIGH:-true}"
+
 case "$REQ_PATH" in
   /api/coin-slot/state)
     slot_read
     _now="$(now_ts)"
     if [ -n "$SLOT_MAC" ] && [ "${SLOT_EXPIRES:-0}" -gt "$_now" ]; then
         _left=$((SLOT_EXPIRES - _now))
-        json_reply "200 OK" "{\"open\":true,\"seconds_left\":${_left},\"pesos\":${SLOT_PESOS:-0},\"ota_id\":\"${OTA_ID}\"}"
+        json_reply "200 OK" "{\"open\":true,\"seconds_left\":${_left},\"pesos\":${SLOT_PESOS:-0},\"ota_id\":\"${OTA_ID}\",${PIN_JSON}}"
     else
-        json_reply "200 OK" "{\"open\":false,\"seconds_left\":0,\"pesos\":0,\"ota_id\":\"${OTA_ID}\"}"
+        json_reply "200 OK" "{\"open\":false,\"seconds_left\":0,\"pesos\":0,\"ota_id\":\"${OTA_ID}\",${PIN_JSON}}"
     fi
     ;;
 
@@ -76,9 +82,16 @@ case "$REQ_PATH" in
     _dev="$(echo "$BODY" | jsonfilter -e '@.deviceId' 2>/dev/null | tr -cd 'A-Za-z0-9_-')"
     _fw="$(echo "$BODY" | jsonfilter -e '@.fw' 2>/dev/null | tr -cd '0-9.')"
     _rssi="$(echo "$BODY" | jsonfilter -e '@.rssi' 2>/dev/null | tr -cd '0-9-')"
+    _pp="$(echo "$BODY" | jsonfilter -e '@.pulse_pin' 2>/dev/null | tr -cd '0-9')"
+    _rp="$(echo "$BODY" | jsonfilter -e '@.relay_pin' 2>/dev/null | tr -cd '0-9')"
+    _ah="$(echo "$BODY" | jsonfilter -e '@.relay_active_high' 2>/dev/null | tr -cd 'a-z')"
+    _pulses="$(echo "$BODY" | jsonfilter -e '@.pulses' 2>/dev/null | tr -cd '0-9')"
     [ -n "$_dev" ] || _dev="unknown"
-    printf "%s\t%s\t%s\t%s\t%s\n" "$_dev" "${REMOTE_ADDR:-}" "$_fw" "$_rssi" "$(now_ts)" > "${RUN_DIR}/coinbox_${_dev}.hb"
-    json_reply "200 OK" "{\"ok\":true,\"ota_id\":\"${OTA_ID}\"}"
+    [ -n "$_pp" ] || _pp="${CB_PULSE_PIN:-14}"
+    [ -n "$_rp" ] || _rp="${CB_RELAY_PIN:-12}"
+    [ "$_ah" = "false" ] || _ah="true"
+    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" "$_dev" "${REMOTE_ADDR:-}" "$_fw" "$_rssi" "$(now_ts)" "$_pp" "$_rp" "$_ah" "${_pulses:-0}" > "${RUN_DIR}/coinbox_${_dev}.hb"
+    json_reply "200 OK" "{\"ok\":true,\"ota_id\":\"${OTA_ID}\",${PIN_JSON}}"
     ;;
 
   /api/ota)

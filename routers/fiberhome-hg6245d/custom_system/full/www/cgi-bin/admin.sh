@@ -146,18 +146,25 @@ case "$ACTION" in
     _cb_any=false
     for _hb in "${RUN_DIR}"/coinbox_*.hb; do
         [ -f "$_hb" ] || continue
-        IFS="$(printf '\t')" read -r _cd _cip _cfw _crssi _cts < "$_hb" 2>/dev/null || continue
+        IFS="$(printf '\t')" read -r _cd _cip _cfw _crssi _cts _cpp _crp _cah _cpulses < "$_hb" 2>/dev/null || continue
         _cage=$((_now - ${_cts:-0}))
         _con=false
         if [ "$_cage" -le 45 ]; then
             _con=true
             _cb_any=true
         fi
+        [ -n "$_cpp" ] || _cpp=14
+        [ -n "$_crp" ] || _crp=12
+        [ "$_cah" = "false" ] || _cah="true"
         [ "$_cb_first" -eq 0 ] && _cb_devs="${_cb_devs},"
         _cb_first=0
-        _cb_devs="${_cb_devs}{\"id\":\"${_cd}\",\"ip\":\"${_cip}\",\"fw\":\"${_cfw}\",\"rssi\":${_crssi:-0},\"online\":${_con},\"age_sec\":${_cage}}"
+        _cb_devs="${_cb_devs}{\"id\":\"${_cd}\",\"ip\":\"${_cip}\",\"fw\":\"${_cfw}\",\"rssi\":${_crssi:-0},\"online\":${_con},\"age_sec\":${_cage},\"pulse_pin\":${_cpp},\"relay_pin\":${_crp},\"relay_active_high\":${_cah},\"pulses\":${_cpulses:-0}}"
     done
     _cb_devs="${_cb_devs}]"
+    CB_PULSE_PIN=14
+    CB_RELAY_PIN=12
+    CB_RELAY_ACTIVE_HIGH=true
+    [ -r ${OPENWIFI_DIR}/coinbox-pins.conf ] && . ${OPENWIFI_DIR}/coinbox-pins.conf 2>/dev/null || true
     _ota_staged=false
     _ota_id=""
     _ota_size=0
@@ -174,7 +181,7 @@ case "$ACTION" in
     elif command -v wl >/dev/null 2>&1; then
         _cb_ssid="$(wl -i wl0 ssid 2>/dev/null | sed -n 's/^Current SSID: "\(.*\)"/\1/p' | tr -cd 'A-Za-z0-9 _-')"
     fi
-    _cb_json="{\"online\":${_cb_any},\"devices\":${_cb_devs},\"ota_staged\":${_ota_staged},\"ota_id\":\"${_ota_id}\",\"ota_size\":${_ota_size:-0},\"secret\":\"${_cb_secret}\",\"ssid\":\"${_cb_ssid}\"}"
+    _cb_json="{\"online\":${_cb_any},\"devices\":${_cb_devs},\"pins\":{\"pulse_pin\":${CB_PULSE_PIN:-14},\"relay_pin\":${CB_RELAY_PIN:-12},\"relay_active_high\":${CB_RELAY_ACTIVE_HIGH:-true}},\"ota_staged\":${_ota_staged},\"ota_id\":\"${_ota_id}\",\"ota_size\":${_ota_size:-0},\"secret\":\"${_cb_secret}\",\"ssid\":\"${_cb_ssid}\"}"
 
     _shape=false
     shaping_ready && _shape=true
@@ -331,6 +338,23 @@ case "$ACTION" in
     fi
     chmod 600 "$CONFIG_FILE"
     json_reply "200 OK" "{\"ok\":true,\"target\":\"${_target}\"}"
+    ;;
+
+  coinbox-pins)
+    require_admin
+    _pp="$(echo "$BODY" | jsonfilter -e '@.pulse_pin' 2>/dev/null | tr -cd '0-9')"
+    _rp="$(echo "$BODY" | jsonfilter -e '@.relay_pin' 2>/dev/null | tr -cd '0-9')"
+    _ah="$(echo "$BODY" | jsonfilter -e '@.relay_active_high' 2>/dev/null | tr -cd 'a-z')"
+    case "$_pp" in 4|5|12|13|14) ;; *) json_reply "400 Bad Request" '{"error":"Invalid Coin Pulse pin (choose D1, D2, D5, D6, or D7)"}' ;; esac
+    case "$_rp" in 4|5|12|13|14|255) ;; *) json_reply "400 Bad Request" '{"error":"Invalid Relay pin (choose D1, D2, D5, D6, D7, or Disabled)"}' ;; esac
+    [ "$_pp" != "$_rp" ] || json_reply "400 Bad Request" '{"error":"Coin Pulse pin and Relay pin must be different"}'
+    [ "$_ah" = "false" ] || _ah="true"
+    cat > ${OPENWIFI_DIR}/coinbox-pins.conf <<EOF
+CB_PULSE_PIN=${_pp}
+CB_RELAY_PIN=${_rp}
+CB_RELAY_ACTIVE_HIGH=${_ah}
+EOF
+    json_reply "200 OK" "{\"ok\":true,\"pulse_pin\":${_pp},\"relay_pin\":${_rp},\"relay_active_high\":${_ah}}"
     ;;
 
   gpio-save)

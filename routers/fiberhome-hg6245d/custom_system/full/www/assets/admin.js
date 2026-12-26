@@ -119,12 +119,26 @@
       if ($('fhStockCard')) $('fhStockCard').classList.toggle('hidden', d.role !== 'admin');
       if ($('curVersionBadge') && d.version) $('curVersionBadge').textContent = `Build ${d.version}`;
 
-      // Render ESP8266 Coinbox status & pre-fill USB Web Flasher link
+      // Render ESP8266 Coinbox status, live pins & pre-fill USB Web Flasher link
+      const GPIO_LABELS = { 4: 'D2', 5: 'D1', 12: 'D6', 13: 'D7', 14: 'D5', 255: 'Off' };
+      const pinName = (g) => GPIO_LABELS[Number(g)] || `GPIO${g}`;
+      if (d.coinbox && $('hdrCbBadge')) {
+        $('hdrCbBadge').classList.remove('hidden');
+        $('hdrCbBadge').className = d.coinbox.online ? 'badge badge-on' : 'badge badge-off';
+        $('hdrCbBadge').textContent = d.coinbox.online
+          ? `Coinbox: Online (${(d.coinbox.devices || []).filter((x) => x.online).length})`
+          : 'Coinbox: Offline';
+      }
       if (d.coinbox && $('coinboxCard')) {
         const cb = d.coinbox;
         if ($('cbStatusBadge')) {
           $('cbStatusBadge').className = cb.online ? 'badge badge-on' : 'badge badge-off';
           $('cbStatusBadge').textContent = cb.online ? 'Coinbox Online' : 'Offline';
+        }
+        if (cb.pins) {
+          if ($('cbPulsePin') && !$('cbPulsePin').matches(':focus')) $('cbPulsePin').value = String(cb.pins.pulse_pin ?? 14);
+          if ($('cbRelayPin') && !$('cbRelayPin').matches(':focus')) $('cbRelayPin').value = String(cb.pins.relay_pin ?? 12);
+          if ($('cbRelayHigh') && !$('cbRelayHigh').matches(':focus')) $('cbRelayHigh').value = cb.pins.relay_active_high === false ? 'false' : 'true';
         }
         if ($('btnUsbFlashEsp')) {
           const qs = new URLSearchParams();
@@ -150,9 +164,11 @@
                 <td>${dev.ip || '-'}</td>
                 <td>v${dev.fw || '?'}</td>
                 <td>${dev.rssi ? `${dev.rssi} dBm` : '-'}</td>
+                <td>${pinName(dev.pulse_pin ?? 14)} / ${pinName(dev.relay_pin ?? 12)} (${dev.relay_active_high === false ? 'LOW' : 'HIGH'})</td>
+                <td>${dev.pulses ?? 0}</td>
                 <td><span class="badge ${dev.online ? 'badge-on' : 'badge-off'}">${dev.online ? 'Online' : `${dev.age_sec || 0}s ago`}</span></td>
               </tr>`).join('')
-            : '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:14px;">No ESP8266 coinbox connected yet — click USB Flash New ESP8266 to set one up</td></tr>';
+            : '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:14px;">No ESP8266 coinbox connected yet — click USB Flash New ESP8266 to set one up</td></tr>';
         }
       }
 
@@ -660,6 +676,31 @@
       };
 
       xhr.send(file);
+    });
+  }
+
+  if ($('btnSaveCbPins')) {
+    $('btnSaveCbPins').addEventListener('click', async () => {
+      const msg = $('cbPinsMsg');
+      const pulse_pin = Number($('cbPulsePin').value);
+      const relay_pin = Number($('cbRelayPin').value);
+      const relay_active_high = $('cbRelayHigh').value === 'true';
+      if (pulse_pin === relay_pin) {
+        msg.className = 'msg err';
+        msg.textContent = 'Coin Pulse pin and Relay pin must be different.';
+        return;
+      }
+      msg.className = 'msg';
+      msg.textContent = 'Saving pin config...';
+      try {
+        await adminApi('coinbox-pins', 'POST', { pulse_pin, relay_pin, relay_active_high });
+        msg.className = 'msg';
+        msg.textContent = '✓ Saved! Connected ESP8266 v1.2.0+ nodes will apply the new pins automatically within ~1s.';
+        loadDashboard();
+      } catch (e) {
+        msg.className = 'msg err';
+        msg.textContent = e.message;
+      }
     });
   }
 

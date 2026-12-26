@@ -21,6 +21,7 @@
       </div>
       <div class="header-actions">
 <a id="fhUpgradeShortcut" href="#fhStockCard" class="btn btn-sm hidden">Local Upgrade</a>
+        <span id="hdrCbBadge" class="badge badge-off hidden">Coinbox: Offline</span>
         <span id="roleBadge" class="badge badge-on hidden">Admin</span>
         <button id="btnLogout" class="btn btn-danger btn-sm hidden">Logout</button>
         <a href="/" class="btn btn-portal-link">
@@ -562,12 +563,45 @@
         <div class="table-wrap" style="margin-bottom:14px;">
           <table>
             <thead>
-              <tr><th>Device ID</th><th>IP</th><th>Firmware</th><th>Signal</th><th>Status</th></tr>
+              <tr><th>Device ID</th><th>IP</th><th>FW</th><th>Signal</th><th>Active Pins</th><th>Pulses</th><th>Status</th></tr>
             </thead>
             <tbody id="cbDevicesBody">
-              <tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:14px;">No ESP8266 coinbox connected yet</td></tr>
+              <tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:14px;">No ESP8266 coinbox connected yet</td></tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="acct-group" style="margin-bottom:14px;">
+          <div class="acct-label">NodeMCU GPIO Pinout (pushes live over Wi-Fi to connected ESP8266 v1.2.0+)</div>
+          <div class="form-row">
+            <div class="input-wrap">
+              <select id="cbPulsePin" aria-label="Coin Pulse Pin">
+                <option value="14">Pulse: D5 (GPIO14) — Default</option>
+                <option value="12">Pulse: D6 (GPIO12)</option>
+                <option value="13">Pulse: D7 (GPIO13)</option>
+                <option value="5">Pulse: D1 (GPIO5)</option>
+                <option value="4">Pulse: D2 (GPIO4)</option>
+              </select>
+            </div>
+            <div class="input-wrap">
+              <select id="cbRelayPin" aria-label="Relay Pin">
+                <option value="12">Relay: D6 (GPIO12) — Default</option>
+                <option value="14">Relay: D5 (GPIO14)</option>
+                <option value="13">Relay: D7 (GPIO13)</option>
+                <option value="5">Relay: D1 (GPIO5)</option>
+                <option value="4">Relay: D2 (GPIO4)</option>
+                <option value="255">Relay: Disabled (Always Powered)</option>
+              </select>
+            </div>
+            <div class="input-wrap">
+              <select id="cbRelayHigh" aria-label="Relay Trigger Logic">
+                <option value="true">Relay: Active-HIGH (MOSFET)</option>
+                <option value="false">Relay: Active-LOW (5V Relay Module)</option>
+              </select>
+            </div>
+            <button id="btnSaveCbPins" class="btn btn-primary btn-rect btn-mob-full">Save Node Pins</button>
+          </div>
+          <p id="cbPinsMsg" class="msg"></p>
         </div>
 
         <div class="form-row" style="margin-bottom:12px;">
@@ -739,6 +773,6 @@
       </section>
     </div>
   </main>
-  <script src="/assets/admin.js?v=1578fe1e3848"></script>
+  <script src="/assets/admin.js?v=5da580397e96"></script>
 </body>
 </html>
