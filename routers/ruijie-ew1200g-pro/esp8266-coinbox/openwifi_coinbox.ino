@@ -22,7 +22,7 @@
 static const char* ROUTER_HOST        = "10.0.0.1";
 static const uint16_t ROUTER_PORT     = 9000;
 static const char* DEFAULT_SECRET     = "openwifi-local-key";
-static const char* FW_VERSION         = "1.2.4";
+static const char* FW_VERSION         = "1.2.5";
 static const char* AUTO_SSID_PREFIX   = "OpenPisoWiFi-";
 
 // Default NodeMCU v2 GPIOs: D5=GPIO14 (Pulse), D6=GPIO12 (Relay)
@@ -34,7 +34,7 @@ static const uint32_t MIN_PULSE_GAP_US         = 25000UL; // 25ms spike rejectio
 static const unsigned long COIN_BURST_END_MS   = 250;     // Commit pulse burst after 250ms idle
 
 // --- Intervals ---
-static const unsigned long POLL_INTERVAL_MS      = 500;
+static const unsigned long POLL_INTERVAL_MS      = 1500;
 static const unsigned long HEARTBEAT_INTERVAL_MS = 15000;
 static const unsigned long WIFI_RETRY_MS         = 30000;
 static const unsigned long WATCHDOG_TIMEOUT_MS   = 180000; // 3 minutes without HTTP success
@@ -258,6 +258,7 @@ bool httpRequest(const String& method, const String& path, const String& payload
     g_lastHttpOkMs = millis();
   }
   http.end();
+  client.stop();
   return (code >= 200 && code < 300);
 }
 
