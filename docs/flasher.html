@@ -145,12 +145,12 @@
         <div class="field">
           <label for="fwSource">Firmware Source</label>
           <select id="fwSource">
+            <option value="official" selected>Official OpenPisoWiFi Coinbox v1.1.0 (auto-download)</option>
             <option value="local">Local .bin file (openwifi-coinbox-esp8266.bin)</option>
-            <option value="official">Official OpenPisoWiFi Release (auto-download)</option>
           </select>
         </div>
 
-        <div class="field" id="localFileField">
+        <div class="field hidden" id="localFileField">
           <label for="binFile">Select ESP8266 Firmware (.bin)</label>
           <input id="binFile" type="file" accept=".bin">
           <div class="hint">Compiled from <code>routers/ruijie-ew1200g-pro/esp8266-coinbox</code> or downloaded from Releases.</div>
