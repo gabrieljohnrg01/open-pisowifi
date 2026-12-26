@@ -126,8 +126,8 @@ mkdir "$scratch"
 trap 'rm -f "$scratch/reply" "$scratch/body"; rmdir "$scratch"' EXIT
 if [ "$REQUEST_METHOD" = POST ]; then
     body_drained=1
-    if [ "$CONTENT_LENGTH" -gt 4096 ]; then
-        dd bs=4096 count=$(( (CONTENT_LENGTH + 4095) / 4096 )) 2>/dev/null | head -c "$CONTENT_LENGTH" > "$scratch/body"
+    if [ "$CONTENT_LENGTH" -gt 4096 ] && [ -x "$OPENWIFI_LIB_DIR/uplink/busybox-armel" ]; then
+        "$OPENWIFI_LIB_DIR/uplink/busybox-armel" head -c "$CONTENT_LENGTH" > "$scratch/body" 2>/dev/null
     else
         dd bs=1 count="$CONTENT_LENGTH" of="$scratch/body" 2>/dev/null
     fi

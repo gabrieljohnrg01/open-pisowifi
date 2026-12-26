@@ -45,7 +45,7 @@ fi
 
 TMP_BIN="${OPENWIFI_DIR}/coinbox.bin.tmp.$$"
 rm -f "$TMP_BIN"
-dd bs=4096 count=$(( (CONTENT_LENGTH + 4095) / 4096 )) 2>/dev/null | head -c "$CONTENT_LENGTH" > "$TMP_BIN"
+head -c "$CONTENT_LENGTH" > "$TMP_BIN" 2>/dev/null
 
 ACTUAL_SZ="$(wc -c < "$TMP_BIN" 2>/dev/null | tr -d ' ')"
 if [ "${ACTUAL_SZ:-0}" -ne "$CONTENT_LENGTH" ]; then
