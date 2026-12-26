@@ -22,7 +22,7 @@
 static const char* ROUTER_HOST        = "10.0.0.1";
 static const uint16_t ROUTER_PORT     = 9000;
 static const char* DEFAULT_SECRET     = "openwifi-local-key";
-static const char* FW_VERSION         = "1.2.8";
+static const char* FW_VERSION         = "1.2.10";
 static const char* AUTO_SSID_PREFIX   = "OpenPisoWiFi-";
 
 // Default NodeMCU v2 GPIOs: D5=GPIO14 (Pulse), D6=GPIO12 (Relay)
@@ -382,6 +382,10 @@ void pollSerial() {
   }
 }
 
+static WiFiEventHandler g_evConn;
+static WiFiEventHandler g_evDisc;
+static WiFiEventHandler g_evIp;
+
 void setup() {
   Serial.begin(115200);
   delay(100);
@@ -397,6 +401,16 @@ void setup() {
   snprintf(idBuf, sizeof(idBuf), "ESP-%02X%02X%02X", mac[3], mac[4], mac[5]);
   g_deviceId = String(idBuf);
   Serial.printf("[init] deviceId=%s\n", g_deviceId.c_str());
+
+  g_evConn = WiFi.onStationModeConnected([](const WiFiEventStationModeConnected& e) {
+    Serial.printf("[wifi-ev] associated ssid=%s ch=%u\n", e.ssid.c_str(), e.channel);
+  });
+  g_evDisc = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected& e) {
+    Serial.printf("[wifi-ev] disconnected reason=%d\n", (int)e.reason);
+  });
+  g_evIp = WiFi.onStationModeGotIP([](const WiFiEventStationModeGotIP& e) {
+    Serial.printf("[wifi-ev] got IP=%s\n", e.ip.toString().c_str());
+  });
 
   WiFi.mode(WIFI_STA);
   WiFi.setPhyMode(WIFI_PHY_MODE_11G);
@@ -460,7 +474,7 @@ void loop() {
     sendHeartbeat();
   }
 
-  if (now - g_lastHttpOkMs >= WATCHDOG_TIMEOUT_MS) {
+  if (millis() - g_lastHttpOkMs >= WATCHDOG_TIMEOUT_MS) {
     Serial.println("[watchdog] no HTTP response for 3 min — rebooting");
     setRelay(false);
     delay(200);
