@@ -178,6 +178,36 @@ license_install_raw() {
     return 0
 }
 
+# Pure-POSIX/BusyBox-awk Base64 decoder fallback (OpenWrt 24.10 BusyBox omits `base64`)
+b64_decode() {
+    if command -v base64 >/dev/null 2>&1; then
+        base64 -d 2>/dev/null
+        return $?
+    fi
+    awk '
+    BEGIN {
+        b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        for (i = 1; i <= 64; i++) val[substr(b64, i, 1)] = i - 1
+    }
+    {
+        gsub(/[^A-Za-z0-9+\/=]/, "")
+        s = s $0
+    }
+    END {
+        n = length(s)
+        for (i = 1; i <= n; i += 4) {
+            c1 = substr(s, i, 1); c2 = substr(s, i+1, 1)
+            c3 = substr(s, i+2, 1); c4 = substr(s, i+3, 1)
+            v1 = val[c1]; v2 = val[c2]
+            v3 = (c3 == "=" || c3 == "") ? 0 : val[c3]
+            v4 = (c4 == "=" || c4 == "") ? 0 : val[c4]
+            printf "%c", v1 * 4 + int(v2 / 16)
+            if (c3 != "=" && c3 != "") printf "%c", (v2 % 16) * 16 + int(v3 / 4)
+            if (c4 != "=" && c4 != "") printf "%c", (v3 % 4) * 64 + v4
+        }
+    }'
+}
+
 # Decode and install single-line offline token: OPW1.<base64(dat)>.<base64(sig)>
 license_install_offline_token() {
     _tok="$(printf '%s' "$1" | tr -d ' \r\n\t')"
@@ -192,8 +222,9 @@ license_install_offline_token() {
 
     _tdat="${OPENWIFI_RUN_DIR:-/tmp}/openwifi-off.dat.$$"
     _tsig="${OPENWIFI_RUN_DIR:-/tmp}/openwifi-off.sig.$$"
-    printf '%s' "$_dat_b64" | base64 -d > "$_tdat" 2>/dev/null || { rm -f "$_tdat" "$_tsig"; return 1; }
-    printf '%s' "$_sig_b64" | base64 -d > "$_tsig" 2>/dev/null || { rm -f "$_tdat" "$_tsig"; return 1; }
+    printf '%s' "$_dat_b64" | b64_decode > "$_tdat" 2>/dev/null || { rm -f "$_tdat" "$_tsig"; return 1; }
+    printf '%s' "$_sig_b64" | b64_decode > "$_tsig" 2>/dev/null || { rm -f "$_tdat" "$_tsig"; return 1; }
+    [ -s "$_tdat" ] && [ -s "$_tsig" ] || { rm -f "$_tdat" "$_tsig"; return 1; }
 
     if ! usign -V -q -p "$LICENSE_PUB" -m "$_tdat" -x "$_tsig" 2>/dev/null; then
         rm -f "$_tdat" "$_tsig"

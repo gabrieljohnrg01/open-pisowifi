@@ -69,6 +69,7 @@ PACKAGES="\
   jsonfilter \
   jshn \
   ca-bundle \
+  coreutils-base64 \
   gpiod-tools \
   kmod-usb-net \
   kmod-usb-net-rtl8152 \

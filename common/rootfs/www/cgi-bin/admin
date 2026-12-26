@@ -437,8 +437,10 @@ EOF
         json_reply "402 Payment Required" "{\"error\":\"${_err}\"}"
     fi
     _off_tok="$(printf '%s\n' "$_resp" | jsonfilter -e '@.offline_token' 2>/dev/null)"
-    if ! license_install_offline_token "$_off_tok"; then
-        json_reply "400 Bad Request" '{"error":"License signature verification failed"}'
+    license_install_offline_token "$_off_tok"
+    _rc=$?
+    if [ "$_rc" -ne 0 ]; then
+        json_reply "400 Bad Request" "{\"error\":\"License signature verification failed (code ${_rc})\"}"
     fi
     _lic_json="$(license_status_json)"
     json_reply "200 OK" "{\"ok\":true,\"license\":${_lic_json}}"

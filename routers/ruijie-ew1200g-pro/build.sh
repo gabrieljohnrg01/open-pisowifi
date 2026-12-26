@@ -66,7 +66,8 @@ PACKAGES="\
   wireguard-tools \
   jsonfilter \
   jshn \
-  ca-bundle"
+  ca-bundle \
+  coreutils-base64"
 
 echo "Building Router firmware for profile: ${PROFILE}..."
 make -C "${WORK_DIR}/${IB_NAME}" image \
