@@ -22,16 +22,16 @@
 static const char* ROUTER_HOST        = "10.0.0.1";
 static const uint16_t ROUTER_PORT     = 9000;
 static const char* DEFAULT_SECRET     = "openwifi-local-key";
-static const char* FW_VERSION         = "1.2.2";
+static const char* FW_VERSION         = "1.2.3";
 static const char* AUTO_SSID_PREFIX   = "OpenPisoWiFi-";
 
 // Default NodeMCU v2 GPIOs: D5=GPIO14 (Pulse), D6=GPIO12 (Relay)
 static const uint8_t DEFAULT_PULSE_PIN = 14;
 static const uint8_t DEFAULT_RELAY_PIN = 12;
 
-// --- Pulse timing thresholds (milliseconds) ---
-static const unsigned long MIN_PULSE_GAP_MS  = 25;   // Reject spikes faster than 25ms (EMI/noise)
-static const unsigned long COIN_BURST_END_MS = 250;  // Commit pulse burst after 250ms idle
+// --- Pulse timing thresholds ---
+static const uint32_t MIN_PULSE_GAP_US         = 25000UL; // 25ms spike rejection (IRAM-safe micros)
+static const unsigned long COIN_BURST_END_MS   = 250;     // Commit pulse burst after 250ms idle
 
 // --- Intervals ---
 static const unsigned long POLL_INTERVAL_MS      = 500;
@@ -56,7 +56,7 @@ static String g_activeSsid;
 static String g_serialLine;
 
 volatile uint32_t g_pulseCount   = 0;
-volatile uint32_t g_lastPulseMs  = 0;
+volatile uint32_t g_lastPulseUs  = 0;
 volatile bool     g_burstInvalid = false;
 
 uint32_t g_totalPulses = 0;
@@ -88,14 +88,14 @@ void setRelay(bool on) {
 
 void IRAM_ATTR onCoinPulse() {
   if (!g_slotOpen) return;
-  uint32_t now = millis();
-  uint32_t gap = now - g_lastPulseMs;
-  if (g_pulseCount > 0 && gap < MIN_PULSE_GAP_MS) {
+  uint32_t nowUs = micros();
+  uint32_t gapUs = nowUs - g_lastPulseUs;
+  if (g_pulseCount > 0 && gapUs < MIN_PULSE_GAP_US) {
     g_burstInvalid = true;
     return;
   }
   g_pulseCount++;
-  g_lastPulseMs = now;
+  g_lastPulseUs = nowUs;
 }
 
 void applyGpioPins() {
@@ -429,8 +429,9 @@ void loop() {
 
   uint32_t pulses = 0;
   bool invalid = false;
+  uint32_t nowUs = micros();
   noInterrupts();
-  if (g_pulseCount > 0 && (now - g_lastPulseMs) >= COIN_BURST_END_MS) {
+  if (g_pulseCount > 0 && (nowUs - g_lastPulseUs) >= (COIN_BURST_END_MS * 1000UL)) {
     pulses = g_pulseCount;
     invalid = g_burstInvalid;
     g_pulseCount = 0;
