@@ -41,7 +41,7 @@ fi
 
 # Verify all shell scripts parse cleanly after hardening
 mkdir -p "${STAGE_FILES}/etc/openwifi"
-git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null > "${STAGE_FILES}/etc/openwifi/version" || echo "dev" > "${STAGE_FILES}/etc/openwifi/version"
+git -C "${REPO_ROOT}" rev-parse --short HEAD 2>/dev/null > "${STAGE_FILES}/etc/openwifi/version" || echo "dev" > "${STAGE_FILES}/etc/openwifi/version"
 for s in "${STAGE_FILES}"/etc/uci-defaults/* "${STAGE_FILES}"/usr/lib/openwifi/*.sh "${STAGE_FILES}"/www/cgi-bin/* "${STAGE_FILES}"/www/coinbox/cgi-bin/*; do
   [ -f "$s" ] && /bin/sh -n "$s"
 done
