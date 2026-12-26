@@ -22,7 +22,7 @@
 static const char* ROUTER_HOST        = "10.0.0.1";
 static const uint16_t ROUTER_PORT     = 9000;
 static const char* DEFAULT_SECRET     = "openwifi-local-key";
-static const char* FW_VERSION         = "1.2.1";
+static const char* FW_VERSION         = "1.2.2";
 static const char* AUTO_SSID_PREFIX   = "OpenPisoWiFi-";
 
 // Default NodeMCU v2 GPIOs: D5=GPIO14 (Pulse), D6=GPIO12 (Relay)
@@ -68,14 +68,19 @@ unsigned long g_lastHttpOkMs    = 0;
 unsigned long g_lastWifiTryMs   = 0;
 String g_deviceId;
 
-bool isValidGpio(uint8_t pin) {
-  // Safe NodeMCU usable GPIOs: D1(5), D2(4), D5(14), D6(12), D7(13)
-  return (pin == 4 || pin == 5 || pin == 12 || pin == 13 || pin == 14);
+bool isValidPulseGpio(uint8_t pin) {
+  // All interrupt-capable NodeMCU GPIOs: D1(5), D2(4), D3(0), D4(2), D5(14), D6(12), D7(13), D8(15)
+  return (pin == 0 || pin == 2 || pin == 4 || pin == 5 || pin == 12 || pin == 13 || pin == 14 || pin == 15);
+}
+
+bool isValidRelayGpio(uint8_t pin) {
+  // All NodeMCU output GPIOs: D0(16) through D8(15)
+  return (pin == 16 || isValidPulseGpio(pin));
 }
 
 void setRelay(bool on) {
   g_slotOpen = on;
-  if (g_cfg.relayPin != 255 && isValidGpio(g_cfg.relayPin)) {
+  if (g_cfg.relayPin != 255 && isValidRelayGpio(g_cfg.relayPin)) {
     bool high = (on == (g_cfg.relayActiveHigh != 0));
     digitalWrite(g_cfg.relayPin, high ? HIGH : LOW);
   }
@@ -98,8 +103,8 @@ void applyGpioPins() {
     detachInterrupt(digitalPinToInterrupt(g_attachedPulsePin));
     g_attachedPulsePin = 255;
   }
-  if (!isValidGpio(g_cfg.pulsePin)) g_cfg.pulsePin = DEFAULT_PULSE_PIN;
-  if (g_cfg.relayPin != 255 && !isValidGpio(g_cfg.relayPin)) g_cfg.relayPin = DEFAULT_RELAY_PIN;
+  if (!isValidPulseGpio(g_cfg.pulsePin)) g_cfg.pulsePin = DEFAULT_PULSE_PIN;
+  if (g_cfg.relayPin != 255 && !isValidRelayGpio(g_cfg.relayPin)) g_cfg.relayPin = DEFAULT_RELAY_PIN;
   if (g_cfg.relayPin == g_cfg.pulsePin) g_cfg.relayPin = 255;
 
   if (g_cfg.relayPin != 255) {
@@ -216,11 +221,11 @@ void syncPinsFromJson(const String& body) {
   uint8_t ah = (body.indexOf("\"relay_active_high\":false") >= 0) ? 0 : 1;
 
   bool changed = false;
-  if (pp >= 0 && isValidGpio((uint8_t)pp) && g_cfg.pulsePin != (uint8_t)pp) {
+  if (pp >= 0 && isValidPulseGpio((uint8_t)pp) && g_cfg.pulsePin != (uint8_t)pp) {
     g_cfg.pulsePin = (uint8_t)pp;
     changed = true;
   }
-  if (rp >= 0 && (rp == 255 || isValidGpio((uint8_t)rp)) && g_cfg.relayPin != (uint8_t)rp) {
+  if (rp >= 0 && (rp == 255 || isValidRelayGpio((uint8_t)rp)) && g_cfg.relayPin != (uint8_t)rp) {
     g_cfg.relayPin = (uint8_t)rp;
     changed = true;
   }

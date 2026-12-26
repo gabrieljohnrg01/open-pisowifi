@@ -120,7 +120,7 @@
       if ($('curVersionBadge') && d.version) $('curVersionBadge').textContent = `Build ${d.version}`;
 
       // Render ESP8266 Coinbox status, live pins & pre-fill USB Web Flasher link
-      const GPIO_LABELS = { 4: 'D2', 5: 'D1', 12: 'D6', 13: 'D7', 14: 'D5', 255: 'Off' };
+      const GPIO_LABELS = { 0: 'D3', 2: 'D4', 4: 'D2', 5: 'D1', 12: 'D6', 13: 'D7', 14: 'D5', 15: 'D8', 16: 'D0', 255: 'Off' };
       const pinName = (g) => GPIO_LABELS[Number(g)] || `GPIO${g}`;
       if (d.coinbox && $('hdrCbBadge')) {
         $('hdrCbBadge').classList.remove('hidden');

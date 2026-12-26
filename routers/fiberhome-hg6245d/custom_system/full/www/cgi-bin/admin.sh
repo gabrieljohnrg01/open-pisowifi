@@ -345,8 +345,8 @@ case "$ACTION" in
     _pp="$(echo "$BODY" | jsonfilter -e '@.pulse_pin' 2>/dev/null | tr -cd '0-9')"
     _rp="$(echo "$BODY" | jsonfilter -e '@.relay_pin' 2>/dev/null | tr -cd '0-9')"
     _ah="$(echo "$BODY" | jsonfilter -e '@.relay_active_high' 2>/dev/null | tr -cd 'a-z')"
-    case "$_pp" in 4|5|12|13|14) ;; *) json_reply "400 Bad Request" '{"error":"Invalid Coin Pulse pin (choose D1, D2, D5, D6, or D7)"}' ;; esac
-    case "$_rp" in 4|5|12|13|14|255) ;; *) json_reply "400 Bad Request" '{"error":"Invalid Relay pin (choose D1, D2, D5, D6, D7, or Disabled)"}' ;; esac
+    case "$_pp" in 0|2|4|5|12|13|14|15) ;; *) json_reply "400 Bad Request" '{"error":"Invalid Coin Pulse pin (choose D1-D8)"}' ;; esac
+    case "$_rp" in 0|2|4|5|12|13|14|15|16|255) ;; *) json_reply "400 Bad Request" '{"error":"Invalid Relay pin (choose D0-D8 or Disabled)"}' ;; esac
     [ "$_pp" != "$_rp" ] || json_reply "400 Bad Request" '{"error":"Coin Pulse pin and Relay pin must be different"}'
     [ "$_ah" = "false" ] || _ah="true"
     cat > ${OPENWIFI_DIR}/coinbox-pins.conf <<EOF
